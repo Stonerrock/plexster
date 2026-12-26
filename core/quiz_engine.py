@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Callable, List, Optional
 
 from core.itunes import ITunesClient
-from core.metadata_enricher import MetadataEnricher
+from core.metadata_enricher import MetadataEnricher, _terminal_print
 from core.models import MusicLibrary, TrackInfo
 from core.musicbrainz import MusicBrainzClient
 from providers.base import MusicProvider
@@ -65,6 +65,7 @@ class QuizEngine:
         library: MusicLibrary,
         queue_size: int = 3,
         musicbrainz_enabled: bool = False,
+        year_lookup_order: str = "itunes_first",
     ) -> None:
         """Startet eine neue Quiz-Runde mit eigenem Stop-Event."""
         self.stop_event.set()
@@ -83,7 +84,7 @@ class QuizEngine:
 
         threading.Thread(
             target=self._scan_and_preload_loop,
-            args=(provider, library, self.queue_size, musicbrainz_enabled, stop_event),
+            args=(provider, library, self.queue_size, musicbrainz_enabled, year_lookup_order, stop_event),
             daemon=True,
         ).start()
 
@@ -93,6 +94,7 @@ class QuizEngine:
         library: MusicLibrary,
         queue_size: int,
         musicbrainz_enabled: bool,
+        year_lookup_order: str,
         stop_event: threading.Event,
     ) -> None:
         try:
@@ -112,7 +114,12 @@ class QuizEngine:
 
             self.callbacks.on_log(f"{len(tracks)} Songs bereit.")
             if musicbrainz_enabled:
-                self.callbacks.on_log("Online-Originaljahr-Check (MusicBrainz / iTunes) ist aktiviert.")
+                order_label = (
+                    "iTunes → MusicBrainz"
+                    if year_lookup_order == "itunes_first"
+                    else "MusicBrainz → iTunes"
+                )
+                self.callbacks.on_log(f"Online-Originaljahr-Check ({order_label}) ist aktiviert.")
             self.callbacks.on_status("Lade erste Songs in den Puffer...")
 
             while not stop_event.is_set():
@@ -132,9 +139,16 @@ class QuizEngine:
                                 log_cb=self.callbacks.on_log,
                                 update_year=True,
                                 update_sampler_metadata=track.is_sampler,
+                                order=year_lookup_order,
                             )
                             if stop_event.is_set():
                                 return
+                        else:
+                            origin = "Plex-Server" if track.source == "plex" else "Lokale Audiodatei"
+                            yr = str(track.tag_year) if track.tag_year is not None else "unbekannt"
+                            _terminal_print(
+                                f"'{track.artist} - {track.title}': Daten geladen über {origin} (Metadaten, Jahr: {yr})"
+                            )
 
                         self.song_queue.put(track)
                         self.callbacks.on_queue_changed(self.song_queue.qsize())

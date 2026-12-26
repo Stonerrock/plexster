@@ -70,8 +70,8 @@ class PlexsterApp(QMainWindow):
             auto_connect
             and self.cfg.plex_enabled
             and self.cfg.source_mode == "plex"
-            and self.cfg.url
             and self.cfg.token
+            and (self.cfg.plex_server_id or self.cfg.url)
         ):
             QTimer.singleShot(0, self.connect_to_plex)
 
@@ -144,14 +144,23 @@ class PlexsterApp(QMainWindow):
         if not self.cfg.plex_enabled:
             return
         if self._plex_connected and self.plex_provider.plex:
+            mode_hint = (
+                "Plex-Account"
+                if self.cfg.plex_server_id
+                else self.cfg.url
+            )
             self.settings_page.set_plex_summary(
-                f"Verbunden mit {self.plex_provider.plex.friendlyName}  ({self.cfg.url})"
+                f"Verbunden mit {self.plex_provider.plex.friendlyName}  ({mode_hint})"
+            )
+        elif self.cfg.token and self.cfg.plex_server_id:
+            self.settings_page.set_plex_summary(
+                f"Account-Server: {self.cfg.plex_server_name or self.cfg.plex_server_id}"
             )
         elif self.cfg.url and self.cfg.token:
             self.settings_page.set_plex_summary(f"Server: {self.cfg.url}")
         else:
             self.settings_page.set_plex_summary(
-                "Plex-Zugangsdaten in den Einstellungen hinterlegen."
+                "Plex-PIN-Login oder Zugangsdaten in den Einstellungen konfigurieren."
             )
 
     def _update_status_pill_for_mode(self):
@@ -168,7 +177,7 @@ class PlexsterApp(QMainWindow):
                 self.settings_page.set_connection_state(
                     "connected", f"Verbunden: {self.plex_provider.plex.friendlyName}"
                 )
-            elif self.cfg.url and self.cfg.token:
+            elif self.cfg.token and (self.cfg.plex_server_id or self.cfg.url):
                 self.settings_page.set_connection_state("idle", "Nicht verbunden")
             else:
                 self.settings_page.set_connection_state("idle", "Zugangsdaten fehlen")
@@ -178,18 +187,28 @@ class PlexsterApp(QMainWindow):
             plex_enabled=self.cfg.plex_enabled,
             url=self.cfg.url,
             token=self.cfg.token,
+            server_id=self.cfg.plex_server_id,
+            server_name=self.cfg.plex_server_name,
+            year_lookup_order=self.cfg.year_lookup_order,
             parent=self,
         )
         if dialog.exec() != PlexSettingsDialog.Accepted:
             return
 
-        plex_enabled, url, token = dialog.get_values()
-        creds_changed = (url != self.cfg.url) or (token != self.cfg.token)
+        plex_enabled, url, token, server_id, server_name, year_lookup_order = dialog.get_values()
+        creds_changed = (
+            (url != self.cfg.url)
+            or (token != self.cfg.token)
+            or (server_id != self.cfg.plex_server_id)
+        )
         was_enabled = self.cfg.plex_enabled
 
         self.cfg.plex_enabled = plex_enabled
         self.cfg.url = url
         self.cfg.token = token
+        self.cfg.plex_server_id = server_id
+        self.cfg.plex_server_name = server_name
+        self.cfg.year_lookup_order = year_lookup_order
 
         if not plex_enabled:
             self._plex_connected = False
@@ -205,7 +224,7 @@ class PlexsterApp(QMainWindow):
                 self.log_debug("Plex Media Server wurde aktiviert.")
             self._update_plex_summary()
             if (creds_changed or not self._plex_connected) and self.settings_page.current_source_mode() == "plex":
-                if url and token:
+                if token and (server_id or url):
                     self.connect_to_plex()
 
         self._update_status_pill_for_mode()
@@ -244,7 +263,12 @@ class PlexsterApp(QMainWindow):
 
     def _on_musicbrainz_toggled(self, checked: bool):
         state = "aktiviert" if checked else "deaktiviert"
-        self.log_debug(f"Online-Originaljahr-Check (MusicBrainz / iTunes) {state}.")
+        order_label = (
+            "iTunes → MusicBrainz"
+            if self.cfg.year_lookup_order == "itunes_first"
+            else "MusicBrainz → iTunes"
+        )
+        self.log_debug(f"Online-Originaljahr-Check ({order_label}) {state}.")
         self._persist_config()
 
     def _set_plex_loading(self, loading: bool):
@@ -262,10 +286,14 @@ class PlexsterApp(QMainWindow):
             return
         url = self.cfg.url.strip()
         token = self.cfg.token.strip()
+        server_id = self.cfg.plex_server_id.strip()
+        server_name_cfg = self.cfg.plex_server_name.strip()
 
-        if not url or not token:
+        if not token or (not server_id and not url):
             self.connection_state_signal.emit("error", "Zugangsdaten fehlen")
-            self.debug_signal.emit("Bitte Server-URL und Plex-Token in den Einstellungen hinterlegen.")
+            self.debug_signal.emit(
+                "Bitte per Plex-PIN anmelden oder Server-URL und Token in den Einstellungen hinterlegen."
+            )
             return
 
         self._plex_connected = False
@@ -277,10 +305,16 @@ class PlexsterApp(QMainWindow):
         def task():
             try:
                 self.debug_signal.emit("Verbinde mit Plex-Server...")
-                server_name = self.plex_provider.connect(url, token)
+                server_name, used_url = self.plex_provider.connect_to_server(
+                    token=token,
+                    server_id=server_id,
+                    server_name=server_name_cfg,
+                    fallback_url=url,
+                )
                 self._plex_connected = True
                 self.connection_state_signal.emit("connected", f"Verbunden: {server_name}")
-                self.debug_signal.emit(f"Verbunden mit '{server_name}'.")
+                hint = "Account" if server_id else used_url
+                self.debug_signal.emit(f"Verbunden mit '{server_name}' ({hint}).")
                 self._start_resource_threads()
             except Exception as e:
                 self._plex_connected = False
@@ -405,6 +439,7 @@ class PlexsterApp(QMainWindow):
             library=library,
             queue_size=self.cfg.queue_size,
             musicbrainz_enabled=mb_enabled,
+            year_lookup_order=self.cfg.year_lookup_order,
         )
 
     @Slot(int)

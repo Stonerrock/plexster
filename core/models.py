@@ -121,6 +121,25 @@ class MusicLibrary:
 
 
 @dataclass
+class PlexServerInfo:
+    """Ein über den Plex-Account erreichbarer Server (eigen oder freigegeben)."""
+
+    id: str
+    name: str
+    owned: bool = True
+    owner: str = ""
+    raw_obj: Any = None
+
+    @property
+    def label(self) -> str:
+        if self.owned:
+            return f"{self.name} (Eigener Server)"
+        if self.owner:
+            return f"{self.name} (Freigegeben von {self.owner})"
+        return f"{self.name} (Freigegeben)"
+
+
+@dataclass
 class PlayerDevice:
     """Ein verfügbares Abspielgerät."""
 

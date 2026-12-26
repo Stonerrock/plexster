@@ -40,6 +40,9 @@ class AppConfig:
     local_folder: str = ""
     musicbrainz_enabled: bool = False
     plex_enabled: bool = True
+    plex_server_id: str = ""
+    plex_server_name: str = ""
+    year_lookup_order: str = "itunes_first"  # "itunes_first" | "musicbrainz_first"
 
 
 def load_config(path: Optional[str] = None) -> Tuple[AppConfig, Optional[str]]:
@@ -74,6 +77,10 @@ def load_config(path: Optional[str] = None) -> Tuple[AppConfig, Optional[str]]:
     if not plex_enabled:
         source_mode = "local"
 
+    year_lookup_order = str(raw.get("year_lookup_order", "itunes_first")).strip().lower()
+    if year_lookup_order not in ("itunes_first", "musicbrainz_first"):
+        year_lookup_order = "itunes_first"
+
     cfg.url = url
     cfg.token = token
     cfg.queue_size = clamp_queue_size(raw.get("queue_size", DEFAULT_QUEUE_SIZE))
@@ -81,12 +88,16 @@ def load_config(path: Optional[str] = None) -> Tuple[AppConfig, Optional[str]]:
     cfg.local_folder = str(raw.get("local_folder", "")).strip()
     cfg.musicbrainz_enabled = bool(raw.get("musicbrainz_enabled", False))
     cfg.plex_enabled = plex_enabled
+    cfg.plex_server_id = str(raw.get("plex_server_id", "")).strip()
+    cfg.plex_server_name = str(raw.get("plex_server_name", "")).strip()
+    cfg.year_lookup_order = year_lookup_order
     return cfg, error
 
 
 def save_config(cfg: AppConfig, path: Optional[str] = None) -> Optional[str]:
     """Speichert die Konfiguration formatiert als UTF-8 JSON."""
     target_path = path if path is not None else CONFIG_FILE
+    order = cfg.year_lookup_order if cfg.year_lookup_order in ("itunes_first", "musicbrainz_first") else "itunes_first"
     payload = {
         "url": cfg.url.strip(),
         "token": cfg.token.strip(),
@@ -95,6 +106,9 @@ def save_config(cfg: AppConfig, path: Optional[str] = None) -> Optional[str]:
         "local_folder": cfg.local_folder.strip(),
         "musicbrainz_enabled": bool(cfg.musicbrainz_enabled),
         "plex_enabled": bool(cfg.plex_enabled),
+        "plex_server_id": cfg.plex_server_id.strip(),
+        "plex_server_name": cfg.plex_server_name.strip(),
+        "year_lookup_order": order,
     }
     try:
         with open(target_path, "w", encoding="utf-8") as f:

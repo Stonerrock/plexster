@@ -1,11 +1,12 @@
-from typing import Callable, List, Optional
+from typing import Callable, List, Optional, Tuple
 
-from plexapi.myplex import MyPlexAccount
+from plexapi.myplex import MyPlexAccount, MyPlexPinLogin
 from plexapi.server import PlexServer
 
 from core.models import (
     MusicLibrary,
     PlayerDevice,
+    PlexServerInfo,
     TrackInfo,
     is_placeholder_album,
     is_placeholder_artist,
@@ -21,12 +22,92 @@ class PlexProvider(MusicProvider):
         self.plex: Optional[PlexServer] = None
         self.account: Optional[MyPlexAccount] = None
 
+    @staticmethod
+    def create_pin_login() -> MyPlexPinLogin:
+        """Erstellt einen MyPlexPinLogin für den 4-stelligen Code-Login via plex.tv/link."""
+        return MyPlexPinLogin(
+            headers={
+                "X-Plex-Product": "Plexster",
+                "X-Plex-Device-Name": "Plexster",
+            }
+        )
+
+    @staticmethod
+    def list_account_servers(token: str) -> List[PlexServerInfo]:
+        """Ruft alle eigenen und von Freunden freigegebenen Plex-Server eines Accounts ab."""
+        account = MyPlexAccount(token=token)
+        servers: List[PlexServerInfo] = []
+        for res in account.resources():
+            provides = str(getattr(res, "provides", "") or "")
+            if "server" not in provides:
+                continue
+            owned = bool(getattr(res, "owned", False))
+            owner = str(getattr(res, "sourceTitle", "") or "").strip()
+            servers.append(
+                PlexServerInfo(
+                    id=str(getattr(res, "clientIdentifier", "") or ""),
+                    name=str(getattr(res, "name", "Plex-Server") or "Plex-Server"),
+                    owned=owned,
+                    owner=owner,
+                    raw_obj=res,
+                )
+            )
+        servers.sort(key=lambda s: (0 if s.owned else 1, s.name.lower()))
+        return servers
+
     def connect(self, url: str, token: str) -> str:
-        """Verbindet mit dem Plex-Server und gibt dessen Anzeigenamen zurück."""
+        """Verbindet direkt über URL und Token und gibt den Anzeigenamen zurück."""
         self.account = None
         plex = PlexServer(url, token)
         self.plex = plex
         return plex.friendlyName
+
+    def connect_to_server(
+        self,
+        token: str,
+        server_id: str = "",
+        server_name: str = "",
+        fallback_url: str = "",
+        timeout: int = 8,
+    ) -> Tuple[str, str]:
+        """Verbindet automatisch mit dem gewählten Account-Server (lokal/Internet) oder via URL."""
+        self.account = None
+        last_error: Optional[Exception] = None
+
+        if (server_id or server_name) and token:
+            try:
+                account = MyPlexAccount(token=token)
+                self.account = account
+                matched_res = None
+                for res in account.resources():
+                    provides = str(getattr(res, "provides", "") or "")
+                    if "server" not in provides:
+                        continue
+                    res_id = str(getattr(res, "clientIdentifier", "") or "")
+                    res_name = str(getattr(res, "name", "") or "")
+                    if server_id and res_id == server_id:
+                        matched_res = res
+                        break
+                    if not server_id and server_name and res_name == server_name:
+                        matched_res = res
+                        break
+                if matched_res is not None:
+                    plex = matched_res.connect(timeout=timeout)
+                    self.plex = plex
+                    baseurl = str(getattr(plex, "_baseurl", "") or "")
+                    return plex.friendlyName, baseurl
+                raise RuntimeError(f"Server '{server_name or server_id}' wurde im Account nicht gefunden.")
+            except Exception as e:
+                last_error = e
+
+        if fallback_url and token:
+            plex = PlexServer(fallback_url, token)
+            self.plex = plex
+            return plex.friendlyName, fallback_url
+
+        if last_error is not None:
+            raise last_error
+        raise RuntimeError("Bitte per Plex-PIN anmelden oder Server-URL und Token angeben.")
 
     def disconnect(self) -> None:
         self.plex = None

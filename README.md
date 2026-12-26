@@ -1,28 +1,32 @@
 # Plexster
 
-**Plexster** ist ein Desktop-Musik-Quiz im Hitster-Stil für deinen eigenen **Plex Media Server** oder einen **lokalen Musik-Ordner** (geschrieben in Python mit PySide6, PlexAPI und Mutagen). Die Kernlogik ist sauber von der Oberfläche getrennt (`core/`, `providers/`, `ui/`), damit sie perspektivisch auch in einer mobilen App wiederverwendet werden kann.
+**Plexster** ist ein Desktop-Musik-Quiz im Hitster-Stil für deinen **Plex Media Server** (lokal im Heimnetz oder über das Internet) oder einen **lokalen Musik-Ordner** – geschrieben in Python mit PySide6, PlexAPI und Mutagen. Die Kernlogik ist sauber von der Oberfläche getrennt (`core/`, `providers/`, `ui/`), damit sie perspektivisch auch in einer mobilen App wiederverwendet werden kann.
 
 ---
 
 ## Features
 
-- **Zwei Musikquellen:**
-  - **Plex-Server:** Unterstützt alle Musik-Mediatheken (`artist`) deines Plex Media Servers.
+- **Unterstützte Musikquellen:**
   - **Lokaler Ordner:** Scant einen gewählten Ordner inkl. aller Unterordner nach `MP3`, `FLAC`, `M4A`, `OGG` und `WAV` und liest die Metadaten über `mutagen` ein (mit Dateinamen-Fallback).
+  - **Plex-Server (lokal & über das Internet):** Unterstützt alle Musik-Mediatheken (`artist`) eigener und von Freunden freigegebener Plex-Server – per PIN-Login, manueller externer URL oder VPN.
 - **Direkte PC-Wiedergabe & Plex-Clients:**
-  - **`Dieser PC (Lokal)`** ist immer als erstes Abspielgerät verfügbar und spielt sowohl lokale Dateien als auch Plex-Streams direkt über `PySide6.QtMultimedia` in der App ab.
+  - **`Dieser PC (Lokal)`** ist immer als erstes Abspielgerät verfügbar und spielt lokale Dateien sowie Plex-Streams direkt über `PySide6.QtMultimedia` in der App ab.
   - Zusätzlich werden **Sonos-Lautsprecher**, **Remote-Plex-Player** und **lokale Plex-Clients** dedupliziert erkannt.
-- **Optionaler Originaljahr-Check (MusicBrainz / iTunes):**
-  - Der optionale Online-Abgleich des Erscheinungsjahres (sowie fehlender Band-/Album-Infos bei Samplern) erfolgt über die kostenlose **MusicBrainz API** ([https://musicbrainz.org](https://musicbrainz.org)) mit automatischem Fallback auf die kostenlose **Apple iTunes Search API**.
-  - Plexster hält die API-Richtlinien ein: eindeutiger `User-Agent` (`Plexster/1.0 (https://github.com/Stonerrock/plexster)`), prozessweite Rate-Limits (MusicBrainz mind. 1,5 Sek. Abstand, iTunes mind. 3,1 Sek. Abstand), Cooldown bei `HTTP 429`/`503`, reines In-Memory-Caching (keine API-Daten im Repo) und Offline-Fallback auf lokale Metadaten.
-  - Bei der Auflösung wird klar angezeigt, ob das Jahr über MusicBrainz, über iTunes oder aus den Metadaten stammt.
-- **Wiedergabe-Steuerung:** Enthält **Nächster Song**, **Pause / Fortsetzen** (lokal via `QMediaPlayer` und auf externen Plex-Clients mit `mtype="music"`) und **Auflösen**.
-- **Aufgeräumte Einstellungen:** Plex-Zugangsdaten (Server-URL, Plex-Token, Verbindungstest) liegen sauber in einem eigenen **Einstellungen**-Dialog; Plex lässt sich dort auch vollständig deaktivieren, sodass direkt nur der Modus *Lokaler Ordner* angezeigt wird.
-- **Lade-Status:** Beim Abrufen der Plex-Mediatheken und Abspielgeräte zeigen die Dropdowns klar `Lade Mediatheken …` / `Lade Abspielgeräte …` samt Lade-Badge an.
-- **Zufallswiedergabe ohne direkte Wiederholungen:** Mischt die gewählte Quelle und spielt Songs erst erneut, wenn alle Titel einmal durch sind.
-- **Automatischer Song-Puffer:** Lädt kommende Titel im Hintergrund vor, sodass der nächste Song verzögerungsfrei startet.
-- **Modernes Dark-Mode-UI:** Übersichtliche Oberfläche im Plex-Farbschema mit Quellen-Umschalter, Verbindungsstatus-Pill, Token-Toggle, Rundenzähler, Puffer-Badge und Live-Aktivitätsprotokoll.
-- **Sichere Konfiguration:** Zugangsdaten werden ausschließlich lokal in `config.json` (durch `.gitignore` ausgeschlossen) oder optional über Umgebungsvariablen gespeichert.
+- **Wiedergabe-Steuerung:**
+  - **Nächster Song**, **Pause / Fortsetzen** (lokal via `QMediaPlayer` und auf externen Plex-Clients mit `mtype="music"`) und **Auflösen**.
+- **Online-Jahresprüfung (`iTunes → MusicBrainz`):**
+  - Fragt standardmäßig zuerst die kostenlose **Apple iTunes Search API** und bei fehlendem Treffer oder Erreichen des Limits automatisch die kostenlose **MusicBrainz API** ([https://musicbrainz.org](https://musicbrainz.org)) als Fallback ab.
+  - Die Reihenfolge lässt sich in den **Einstellungen** umschalten (`iTunes → MusicBrainz (Empfohlen)` oder `MusicBrainz → iTunes`).
+  - Bei Sampler-Tracks (z. B. `Various Artists`, `[Unknown Album]`) werden Band, Original-Album und Jahr ebenfalls automatisch ergänzt.
+  - Streng eingehaltene Rate-Limits:
+    - **iTunes:** Serialisiert via `threading.Lock`, **Sliding-Window-Limit max. 20 Anfragen / 60 Sek.** und mind. **3,1 Sek.** End-zu-Start-Abstand.
+    - **MusicBrainz:** Serialisiert via `threading.Lock`, eindeutiger `User-Agent`, mind. **1,5 Sek.** End-zu-Start-Abstand, **1 automatischer Retry nach 2,5 Sek.** bei `HTTP 503`/`429` sowie Cooldown erst nach fehlgeschlagenem Retry.
+  - Reines In-Memory-Caching (keine API-Daten im Repository) und vollständiger Offline-Fallback auf lokale Metadaten.
+  - Beim Ausführen im Terminal (z. B. in VS Code) gibt Plexster für jeden geladenen Song aus, über welchen Dienst die Daten kamen.
+- **Aufgeräumte Einstellungen:** Plex-Login, Server-Auswahl, Zugangsdaten und Online-Reihenfolge liegen in einem eigenen **Einstellungen**-Dialog. Plex lässt sich dort auch vollständig deaktivieren, sodass direkt nur der Modus *Lokaler Ordner* angezeigt wird.
+- **Lade-Status:** Beim Abrufen der Plex-Mediatheken und Abspielgeräte zeigen beide Zeilen klar `Lädt …` bzw. `Lade Mediatheken …` an.
+- **Zufallswiedergabe ohne direkte Wiederholungen:** Mischt die Quelle und spielt Songs erst erneut, wenn alle Titel einmal durch sind.
+- **Modernes Dark-Mode-UI:** Plex-Farbschema, einheitliche Auflösungs-Typografie (`Band:`, `Album:`, `Track:`), Rundenzähler, Puffer-Badge und Live-Aktivitätsprotokoll.
 
 ---
 
@@ -33,19 +37,19 @@ plexster/
 ├── plexster.py              # Schlanker Einstiegspunkt
 ├── core/                    # GUI-unabhängige Kernlogik (wiederverwendbar z. B. für Mobile)
 │   ├── config.py            # Laden/Speichern von config.json + Env-Fallback
-│   ├── models.py            # TrackInfo, MusicLibrary, PlayerDevice
-│   ├── musicbrainz.py       # MusicBrainz-Lookup inkl. Rate-Limit & Cooldown
-│   ├── itunes.py            # Apple iTunes Search API Fallback inkl. Rate-Limit
-│   ├── metadata_enricher.py # Orchestriert MusicBrainz -> iTunes -> Tag-Fallback
+│   ├── models.py            # TrackInfo, MusicLibrary, PlexServerInfo, PlayerDevice
+│   ├── itunes.py            # Apple iTunes Search API (Sliding-Window 20/Min. + Lock)
+│   ├── musicbrainz.py       # MusicBrainz API (Lock, 1,5s Abstand, 1x Retry, Cooldown)
+│   ├── metadata_enricher.py # Orchestriert iTunes <-> MusicBrainz -> Tag + Terminal-Log
 │   └── quiz_engine.py       # Shuffle ohne Wiederholungen, Pufferung & Thread-Steuerung
 ├── providers/               # GUI-unabhängige Musikquellen
 │   ├── base.py              # Abstrakte MusicProvider-Schnittstelle
-│   ├── plex_provider.py     # Plex Media Server & Remote-Clients
+│   ├── plex_provider.py     # Plex-PIN-Login, Account-Server, Mediatheken & Clients
 │   └── local_provider.py    # Lokaler Ordner-Scan via mutagen
 └── ui/                      # PySide6-Desktop-Oberfläche
     ├── main_window.py       # Hauptfenster (verbindet UI, Player & QuizEngine)
     ├── settings_page.py     # Startbildschirm (Quelle, Quiz-Optionen, Lade-Status & Protokoll)
-    ├── settings_dialog.py   # Einstellungs-Dialog für Plex-Aktivierung & Zugangsdaten
+    ├── settings_dialog.py   # Einstellungen (Reihenfolge, PIN-Login, Server-Auswahl, Hilfe)
     ├── game_page.py         # Quiz-Ansicht mit Pause/Fortsetzen, Hero-Karte & Jahresquelle
     ├── local_player.py      # Lokale Audio-Wiedergabe via QMediaPlayer
     └── theme.py             # Dark-Mode-QSS, Icons & Custom-Widgets
@@ -56,8 +60,8 @@ plexster/
 ## Voraussetzungen
 
 - **Python 3.10 oder neuer**
-- Für den Plex-Modus: erreichbarer **Plex Media Server** mit Musik-Mediathek und `X-Plex-Token`
-- Für den lokalen Modus: ein Ordner mit Audiodateien (`MP3`, `FLAC`, `M4A`, `OGG`, `WAV`)
+- Für den **lokalen Modus:** ein Ordner mit Audiodateien (`MP3`, `FLAC`, `M4A`, `OGG`, `WAV`)
+- Für den **Plex-Modus:** ein Plex-Account (für PIN-Login) **oder** Server-URL + `X-Plex-Token`
 
 ---
 
@@ -87,42 +91,55 @@ plexster/
 
 ---
 
-## Konfiguration
+## Mit Plex verbinden (3 Wege)
 
-1. Kopiere die Vorlage `config.example.json` nach `config.json`:
-   ```bash
-   # Windows (PowerShell)
-   Copy-Item config.example.json config.json
+Öffne in Plexster oben rechts **„Einstellungen“** und aktiviere **„Plex Media Server aktivieren“**:
 
-   # macOS / Linux
-   cp config.example.json config.json
-   ```
+1. **Plex-Login per PIN (Empfohlen / auch für Freunde)**
+   - Klicke auf **„Mit Plex-Account anmelden (PIN)“**.
+   - Öffne [https://plex.tv/link](https://plex.tv/link) (oder nutze den Button **„plex.tv/link öffnen“**) und gib den angezeigten 4-stelligen Code ein.
+   - Nach der Bestätigung speichert Plexster den Token lokal, lädt alle eigenen und von Freunden freigegebenen Server ins Dropdown **„Plex-Server“** und wählt automatisch die passende Verbindung (lokal im Heimnetz oder verschlüsselt übers Internet).
 
-2. Passe `config.json` bei Bedarf an (oder nutze den Button **„Einstellungen“** direkt in der App):
-   ```json
-   {
-     "url": "http://localhost:32400",
-     "token": "DEIN-PLEX-TOKEN-HIER",
-     "queue_size": 3,
-     "source_mode": "plex",
-     "local_folder": "",
-     "musicbrainz_enabled": false,
-     "plex_enabled": true
-   }
-   ```
-   - `url`: Adresse deines Plex Media Servers inklusive Port (Standard: `32400`).
-   - `token`: Dein persönliches `X-Plex-Token`.
-   - `queue_size` *(optional)*: Anzahl vorgeladener Songs im Puffer (`1`–`10`, Standard: `3`).
-   - `source_mode` *(optional)*: `"plex"` oder `"local"`.
-   - `local_folder` *(optional)*: Zuletzt gewählter lokaler Musik-Ordner.
-   - `musicbrainz_enabled` *(optional)*: `true`, um das Original-Erscheinungsjahr automatisch bei MusicBrainz zu prüfen.
-   - `plex_enabled` *(optional)*: `false`, um Plex vollständig auszublenden und nur lokale Ordner zu nutzen.
+2. **Manuelle externe URL**
+   - Wenn auf dem Plex-Server **Fernzugriff** aktiv ist, wähle im Dropdown **„Manuelle Server-URL verwenden“**.
+   - Trage deine externe Server-Adresse (z. B. `https://<deine-domain>:32400` oder `*.plex.direct`) und dein `X-Plex-Token` ein und prüfe sie über **„Verbindung testen“**.
 
-> **Wo finde ich mein Plex-Token?**  
+3. **Per VPN (am sichersten für privat)**
+   - Stelle zuerst eine VPN-Verbindung zu deinem Heimnetz her.
+   - Wähle **„Manuelle Server-URL verwenden“**, trage einfach deine normale lokale IP-Adresse (z. B. `http://192.168.1.10:32400`) samt `X-Plex-Token` ein und teste die Verbindung.
+
+> **Wo finde ich mein Plex-Token manuell?**  
 > Öffne die Plex-Web-App im Browser, wähle ein beliebiges Medium → **⋮ → Medieninfos anzeigen → XML anzeigen** und kopiere den Wert hinter `X-Plex-Token=` aus der URL.
 
-> **Sicherheitshinweis:**  
-> `config.json` steht in der `.gitignore` und wird niemals zu GitHub hochgeladen. Alternativ können `url` und `token` auch über die Umgebungsvariablen `PLEX_URL` und `PLEX_TOKEN` gesetzt werden.
+---
+
+## Konfiguration (`config.json`)
+
+Alle Einstellungen werden ausschließlich lokal in `config.json` gespeichert (durch `.gitignore` ausgeschlossen). Als Vorlage dient `config.example.json`:
+
+```json
+{
+  "url": "http://localhost:32400",
+  "token": "DEIN-PLEX-TOKEN-HIER",
+  "queue_size": 3,
+  "source_mode": "plex",
+  "local_folder": "",
+  "musicbrainz_enabled": false,
+  "plex_enabled": true,
+  "plex_server_id": "",
+  "plex_server_name": "",
+  "year_lookup_order": "itunes_first"
+}
+```
+
+- `url` / `token`: Adresse und `X-Plex-Token` (alternativ per Umgebungsvariablen `PLEX_URL` / `PLEX_TOKEN`).
+- `plex_server_id` / `plex_server_name`: Automatisch gesetzt beim PIN-Login mit ausgewähltem Account-Server.
+- `queue_size`: Anzahl vorgeladener Songs im Puffer (`1`–`10`, Standard: `3`).
+- `source_mode`: `"plex"` oder `"local"`.
+- `local_folder`: Zuletzt gewählter lokaler Musik-Ordner.
+- `musicbrainz_enabled`: Aktiviert die Online-Jahresprüfung (`true`/`false`).
+- `year_lookup_order`: `"itunes_first"` (Standard) oder `"musicbrainz_first"`.
+- `plex_enabled`: `false`, um Plex komplett auszublenden und nur lokale Ordner zu nutzen.
 
 ---
 
@@ -132,18 +149,10 @@ plexster/
 python plexster.py
 ```
 
-1. **Plex konfigurieren (optional):** Klicke oben rechts auf **„Einstellungen“**, um Plex zu aktivieren/deaktivieren sowie Server-URL und `X-Plex-Token` zu hinterlegen und zu testen.
-2. **Quelle wählen:** Zwischen **„Plex-Server“** und **„Lokaler Ordner“** wechseln (wenn Plex deaktiviert ist, erscheint direkt nur der lokale Modus).
-   - *Plex-Server:* Mediathek und Abspielgerät (z. B. **„Dieser PC (Lokal)“**, Sonos oder Plex-Client) auswählen.
-   - *Lokaler Ordner:* Ordner über **„Ordner wählen…“** festlegen – als Ausgabe wird automatisch **„Dieser PC (Lokal)“** verwendet.
-3. **Optional:** Checkbox **„Original-Jahr online prüfen (MusicBrainz / iTunes)“** aktivieren.
-4. **Quiz starten:** Klicke auf **„QUIZ STARTEN“**, steuere Songs mit **„Nächster Song“** / **„Pause“** / **„Fortsetzen“** und decke mit **„Auflösen“** Jahr (inkl. Quelle), **Band**, **Album** und **Track** auf.
-
----
-
-## Hinweis zu MusicBrainz & Apple iTunes Search API
-
-Der optionale Online-Abgleich des Original-Erscheinungsjahres (und fehlender Band-/Album-Infos bei Samplern) nutzt primär die kostenlose Web-API von **[MusicBrainz](https://musicbrainz.org)** und greift bei Fehlern (`HTTP 503`/`429`, Netzwerkproblem), aktivem Cooldown oder fehlendem Treffer automatisch auf die kostenlose **Apple iTunes Search API** zurück. Plexster beachtet die jeweiligen Rate-Limits (MusicBrainz mind. 1,5 Sek., iTunes mind. 3,1 Sek. Abstand) und speichert keine abgerufenen API-Daten dauerhaft im Repository. Ohne Internetverbindung oder bei fehlenden Treffern werden wie gewohnt die lokalen Metadaten verwendet.
+1. **Optional:** Oben rechts unter **„Einstellungen“** Plex per PIN/URL einrichten (oder deaktivieren) und die Reihenfolge der Online-Jahresprüfung wählen.
+2. **Quelle wählen:** Zwischen **„Plex-Server“** und **„Lokaler Ordner“** umschalten.
+3. **Quiz starten:** Klicke auf **„QUIZ STARTEN“**, steuere Songs mit **„Nächster Song“** / **„Pause“** / **„Fortsetzen“** und decke mit **„Auflösen“** Jahr (inkl. Quelle), **Band**, **Album** und **Track** auf.
+4. **Terminal-Log (z. B. VS Code):** Für jeden gepufferten Song wird direkt im Terminal ausgegeben, ob die Daten über die **Apple iTunes Search API**, die **MusicBrainz API** oder **Lokale Metadaten** geladen wurden.
 
 ---
 
@@ -155,3 +164,11 @@ pyinstaller plexster.spec
 ```
 
 Die fertige Datei liegt unter `dist/Plexster.exe`. Lege bei Bedarf deine `config.json` direkt daneben ab (beide Pfade sind durch `.gitignore` geschützt).
+
+---
+
+## Hinweise zu externen APIs
+
+- Die optionale Online-Jahresprüfung nutzt die kostenlose **Apple iTunes Search API** und die kostenlose Web-API von **[MusicBrainz](https://musicbrainz.org)**.
+- Es werden keine abgerufenen API-Daten dauerhaft im Repository gespeichert, und alle Rate-Limits werden strikt eingehalten.
+- Ohne Internetverbindung oder bei fehlenden Treffern werden automatisch die vorhandenen lokalen Metadaten verwendet.

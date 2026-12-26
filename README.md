@@ -22,8 +22,12 @@
     - **iTunes:** Serialisiert via `threading.Lock`, **Sliding-Window-Limit max. 20 Anfragen / 60 Sek.** und mind. **3,1 Sek.** End-zu-Start-Abstand.
     - **MusicBrainz:** Serialisiert via `threading.Lock`, eindeutiger `User-Agent`, mind. **1,5 Sek.** End-zu-Start-Abstand, **1 automatischer Retry nach 2,5 Sek.** bei `HTTP 503`/`429` sowie Cooldown erst nach fehlgeschlagenem Retry.
   - Reines In-Memory-Caching (keine API-Daten im Repository) und vollständiger Offline-Fallback auf lokale Metadaten.
+  - Klare **Quellenanzeige in der Auflösung:** Zeigt direkt unter dem Jahr an, ob es `Jahr über iTunes`, `Jahr über MusicBrainz` oder `Jahr aus Metadaten` ist (inkl. Vergleich zum Tag-Jahr, falls abweichend).
   - Beim Ausführen im Terminal (z. B. in VS Code) gibt Plexster für jeden geladenen Song aus, über welchen Dienst die Daten kamen.
-- **Aufgeräumte Einstellungen:** Plex-Login, Server-Auswahl, Zugangsdaten und Online-Reihenfolge liegen in einem eigenen **Einstellungen**-Dialog. Plex lässt sich dort auch vollständig deaktivieren, sodass direkt nur der Modus *Lokaler Ordner* angezeigt wird.
+- **Aufgeräumte Einstellungen & eindeutiger Verbindungsstatus:**
+  - Plex-Login, Server-Auswahl, Zugangsdaten und Online-Reihenfolge liegen zentral im **Einstellungen**-Dialog.
+  - Ein eindeutiger **Verbindungsstatus-Button** im Bereich *1 • QUELLE* zeigt `Verbinden`, grün `Verbunden` oder rot `Einstellungen prüfen` (öffnet beim Klick direkt den Einstellungs-Dialog).
+  - Ist Plex deaktiviert, bleibt `Plex-Server` im Quellen-Umschalter ausgegraut sichtbar und öffnet beim Klick direkt die Einstellungen.
 - **Lade-Status:** Beim Abrufen der Plex-Mediatheken und Abspielgeräte zeigen beide Zeilen klar `Lädt …` bzw. `Lade Mediatheken …` an.
 - **Zufallswiedergabe ohne direkte Wiederholungen:** Mischt die Quelle und spielt Songs erst erneut, wenn alle Titel einmal durch sind.
 - **Modernes Dark-Mode-UI:** Plex-Farbschema, einheitliche Auflösungs-Typografie (`Band:`, `Album:`, `Track:`), Rundenzähler, Puffer-Badge und Live-Aktivitätsprotokoll.

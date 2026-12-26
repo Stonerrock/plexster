@@ -7,6 +7,7 @@ from typing import Callable, Dict, Optional, Tuple
 
 import requests
 
+from core.i18n import t
 from core.models import TrackInfo, is_placeholder_artist
 
 _YEAR_RE = re.compile(r"\b(19\d{2}|20\d{2})\b")
@@ -177,7 +178,7 @@ class MusicBrainzClient:
             )
         except requests.RequestException as e:
             if log_cb:
-                log_cb(f"MusicBrainz nicht erreichbar ({e.__class__.__name__}) – prüfe Fallback.")
+                log_cb(t("log.mb_unreachable", error=e.__class__.__name__))
             return None
         finally:
             _GLOBAL_LAST_REQUEST_END_TS = time.monotonic()
@@ -206,7 +207,7 @@ class MusicBrainzClient:
             if now < _GLOBAL_COOLDOWN_UNTIL:
                 if log_cb:
                     remaining = max(1, int(_GLOBAL_COOLDOWN_UNTIL - now))
-                    log_cb(f"MusicBrainz pausiert (noch ~{remaining}s) – prüfe Fallback.")
+                    log_cb(t("log.mb_paused", seconds=remaining))
                 return None
 
             elapsed = now - _GLOBAL_LAST_REQUEST_END_TS
@@ -219,7 +220,7 @@ class MusicBrainzClient:
             if now < _GLOBAL_COOLDOWN_UNTIL:
                 if log_cb:
                     remaining = max(1, int(_GLOBAL_COOLDOWN_UNTIL - now))
-                    log_cb(f"MusicBrainz pausiert (noch ~{remaining}s) – prüfe Fallback.")
+                    log_cb(t("log.mb_paused", seconds=remaining))
                 return None
 
             response = self._do_request(params, headers, log_cb)
@@ -229,10 +230,7 @@ class MusicBrainzClient:
             # Bei HTTP 503/429 genau 1 automatischen Wiederholungsversuch nach 2,5 Sek. ausführen
             if response.status_code in (429, 503):
                 if log_cb:
-                    log_cb(
-                        f"MusicBrainz HTTP {response.status_code} – "
-                        f"1 Wiederholungsversuch in {self.RETRY_DELAY_SECONDS:.1f}s …"
-                    )
+                    log_cb(t("log.mb_retry", status=response.status_code, delay=self.RETRY_DELAY_SECONDS))
                 if not self._sleep_interruptible(self.RETRY_DELAY_SECONDS, stop_event):
                     return None
                 response = self._do_request(params, headers, log_cb)
@@ -244,22 +242,19 @@ class MusicBrainzClient:
                 cooldown = _parse_retry_after(retry_after, default_seconds=self.RATE_LIMIT_COOLDOWN_SECONDS)
                 _GLOBAL_COOLDOWN_UNTIL = time.monotonic() + cooldown
                 if log_cb:
-                    log_cb(
-                        f"MusicBrainz weiterhin HTTP {response.status_code} nach Retry "
-                        f"– Cooldown ({int(cooldown)}s), prüfe Fallback."
-                    )
+                    log_cb(t("log.mb_cooldown", status=response.status_code, cooldown=int(cooldown)))
                 return None
 
             if response.status_code != 200:
                 if log_cb:
-                    log_cb(f"MusicBrainz Hinweis: HTTP {response.status_code} – prüfe Fallback.")
+                    log_cb(t("log.mb_http", status=response.status_code))
                 return None
 
             try:
                 data = response.json()
             except ValueError:
                 if log_cb:
-                    log_cb("MusicBrainz Hinweis: Ungültige Antwort – prüfe Fallback.")
+                    log_cb(t("log.mb_invalid_json"))
                 return None
             return data.get("recordings") or []
 

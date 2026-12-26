@@ -2,6 +2,7 @@ import sys
 import threading
 from typing import Callable, Optional
 
+from core.i18n import t
 from core.itunes import ITunesClient
 from core.models import TrackInfo, has_generic_metadata, is_placeholder_artist
 from core.musicbrainz import MusicBrainzClient, MusicBrainzMatch
@@ -82,10 +83,7 @@ class MetadataEnricher:
         track_label = f"{track.artist} - {track.title}"
         if has_generic_metadata(track.artist, track.title):
             track.year_source = "tag" if track.tag_year is not None else "unknown"
-            msg = (
-                f"Online-Prüfung übersprungen (generische Metadaten: '{track_label}') "
-                "– nutze lokale Daten."
-            )
+            msg = t("enrich.generic_skipped", label=track_label)
             if log_cb:
                 log_cb(msg)
             _terminal_print(msg)
@@ -128,19 +126,17 @@ class MetadataEnricher:
                             chosen_match.album = secondary_match.album
 
         track_label = f"{track.artist} - {track.title}"
-        tag_origin = "Plex-Server" if track.source == "plex" else "Lokale Audiodatei"
+        tag_origin = t("enrich.origin_plex") if track.source == "plex" else t("enrich.origin_local")
 
         if chosen_match is None:
             track.year_source = "tag" if track.tag_year is not None else "unknown"
-            year_txt = str(track.tag_year) if track.tag_year is not None else "unbekannt"
-            _terminal_print(
-                f"'{track_label}': Daten geladen über Lokale Metadaten ({tag_origin}, Jahr: {year_txt})"
-            )
+            year_txt = str(track.tag_year) if track.tag_year is not None else t("common.unknown_year")
+            _terminal_print(t("enrich.terminal_local", label=track_label, origin=tag_origin, year=year_txt))
             return track
 
         src = chosen_match.source or primary_name
         notes = []
-        service_label = "Apple iTunes Search API" if src == "itunes" else "MusicBrainz API"
+        service_label = t("enrich.service_itunes") if src == "itunes" else t("enrich.service_mb")
 
         if update_year and chosen_match.year is not None and (
             track.tag_year is None or chosen_match.year < track.tag_year
@@ -148,9 +144,9 @@ class MetadataEnricher:
             track.original_year = chosen_match.year
             track.year_source = src
             if track.tag_year is not None:
-                notes.append(f"Jahr {chosen_match.year} (Tag: {track.tag_year})")
+                notes.append(t("enrich.note_year_diff", year=chosen_match.year, tag_year=track.tag_year))
             else:
-                notes.append(f"Jahr {chosen_match.year}")
+                notes.append(t("enrich.note_year", year=chosen_match.year))
         else:
             track.year_source = "tag" if track.tag_year is not None else "unknown"
 
@@ -159,28 +155,34 @@ class MetadataEnricher:
                 track.original_artist = chosen_match.artist
                 track.metadata_from_musicbrainz = (src == "musicbrainz")
                 track.metadata_source = src
-                notes.append(f"Band: {chosen_match.artist}")
+                notes.append(t("enrich.note_artist", artist=chosen_match.artist))
             if chosen_match.album:
                 track.original_album = chosen_match.album
                 track.metadata_from_musicbrainz = (src == "musicbrainz")
                 track.metadata_source = src
-                notes.append(f"Album: {chosen_match.album}")
+                notes.append(t("enrich.note_album", album=chosen_match.album))
 
         if notes:
             if src == "itunes":
-                prefix = "iTunes-Fallback" if used_fallback else "iTunes"
+                prefix = t("enrich.prefix_itunes_fb") if used_fallback else t("enrich.prefix_itunes")
             else:
-                prefix = "MusicBrainz-Fallback" if used_fallback else "MusicBrainz"
+                prefix = t("enrich.prefix_mb_fb") if used_fallback else t("enrich.prefix_mb")
+            notes_str = ", ".join(notes)
             if log_cb:
-                log_cb(f"{prefix}: '{track.title}' → " + ", ".join(notes))
+                log_cb(f"{prefix}: '{track.title}' → {notes_str}")
             _terminal_print(
-                f"'{track_label}': " + ", ".join(notes) + f" geladen über {service_label}"
+                t("enrich.terminal_loaded", label=track_label, notes=notes_str, service=service_label)
             )
         else:
-            year_txt = str(track.tag_year) if track.tag_year is not None else "unbekannt"
+            year_txt = str(track.tag_year) if track.tag_year is not None else t("common.unknown_year")
             _terminal_print(
-                f"'{track_label}': Daten geladen über Lokale Metadaten ({tag_origin}, Jahr: {year_txt}) "
-                f"[geprüft via {service_label}]"
+                t(
+                    "enrich.terminal_local_checked",
+                    label=track_label,
+                    origin=tag_origin,
+                    year=year_txt,
+                    service=service_label,
+                )
             )
 
         return track

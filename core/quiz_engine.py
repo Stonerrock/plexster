@@ -4,6 +4,7 @@ import threading
 from dataclasses import dataclass
 from typing import Callable, List, Optional
 
+from core.i18n import t
 from core.itunes import ITunesClient
 from core.metadata_enricher import MetadataEnricher, _terminal_print
 from core.models import MusicLibrary, TrackInfo
@@ -80,7 +81,7 @@ class QuizEngine:
         self.round_count = 0
 
         self.callbacks.on_queue_changed(0)
-        self.callbacks.on_status("Mediathek wird gescannt...")
+        self.callbacks.on_status(t("game.status.scanning"))
 
         threading.Thread(
             target=self._scan_and_preload_loop,
@@ -98,7 +99,7 @@ class QuizEngine:
         stop_event: threading.Event,
     ) -> None:
         try:
-            self.callbacks.on_log(f"Scanne '{library.title}'...")
+            self.callbacks.on_log(t("log.scanning", title=library.title))
             tracks = provider.scan_tracks(library)
             if stop_event.is_set():
                 return
@@ -108,19 +109,19 @@ class QuizEngine:
             random.shuffle(self.remaining_tracks)
 
             if not tracks:
-                self.callbacks.on_log(f"Keine Songs in '{library.title}' gefunden.")
-                self.callbacks.on_status("Keine Songs in dieser Quelle!")
+                self.callbacks.on_log(t("log.no_songs", title=library.title))
+                self.callbacks.on_status(t("game.status.no_songs"))
                 return
 
-            self.callbacks.on_log(f"{len(tracks)} Songs bereit.")
+            self.callbacks.on_log(t("log.songs_ready", count=len(tracks)))
             if musicbrainz_enabled:
                 order_label = (
-                    "iTunes → MusicBrainz"
+                    t("log.order_itunes_first")
                     if year_lookup_order == "itunes_first"
-                    else "MusicBrainz → iTunes"
+                    else t("log.order_musicbrainz_first")
                 )
-                self.callbacks.on_log(f"Online-Originaljahr-Check ({order_label}) ist aktiviert.")
-            self.callbacks.on_status("Lade erste Songs in den Puffer...")
+                self.callbacks.on_log(t("log.online_check_active", order=order_label))
+            self.callbacks.on_status(t("game.status.buffering"))
 
             while not stop_event.is_set():
                 if self.song_queue.qsize() < queue_size:
@@ -144,24 +145,29 @@ class QuizEngine:
                             if stop_event.is_set():
                                 return
                         else:
-                            origin = "Plex-Server" if track.source == "plex" else "Lokale Audiodatei"
-                            yr = str(track.tag_year) if track.tag_year is not None else "unbekannt"
+                            origin = t("enrich.origin_plex") if track.source == "plex" else t("enrich.origin_local")
+                            yr = str(track.tag_year) if track.tag_year is not None else t("common.unknown_year")
                             _terminal_print(
-                                f"'{track.artist} - {track.title}': Daten geladen über {origin} (Metadaten, Jahr: {yr})"
+                                t(
+                                    "enrich.terminal_direct",
+                                    label=f"{track.artist} - {track.title}",
+                                    origin=origin,
+                                    year=yr,
+                                )
                             )
 
                         self.song_queue.put(track)
                         self.callbacks.on_queue_changed(self.song_queue.qsize())
                         self.callbacks.on_song_ready(track)
                     except Exception as e:
-                        self.callbacks.on_log(f"Preload-Fehler: {e}")
+                        self.callbacks.on_log(t("log.preload_error", error=e))
                     stop_event.wait(0.4)
                 else:
                     stop_event.wait(1.0)
         except Exception as e:
             if not stop_event.is_set():
-                self.callbacks.on_log(f"Fehler beim Starten des Quiz: {e}")
-                self.callbacks.on_status("Fehler beim Laden – Details im Protokoll")
+                self.callbacks.on_log(t("log.quiz_start_error", error=e))
+                self.callbacks.on_status(t("game.status.load_error"))
 
     def next_song(self) -> Optional[TrackInfo]:
         """Entnimmt den nächsten vorbereiteten Song aus dem Puffer."""

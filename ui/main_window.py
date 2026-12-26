@@ -8,6 +8,7 @@ from PySide6.QtCore import QTimer, Signal, Slot
 from PySide6.QtWidgets import QApplication, QMainWindow, QStackedWidget
 
 from core.config import AppConfig, load_config, save_config
+from core.i18n import set_language, t
 from core.models import LOCAL_PC_DEVICE, MusicLibrary, PlayerDevice
 from core.quiz_engine import QuizCallbacks, QuizEngine
 from providers.local_provider import LocalFolderProvider
@@ -49,6 +50,9 @@ class PlexsterApp(QMainWindow):
         self._restoring_config = False
         self._is_paused = False
         self._active_playback_device: Optional[PlayerDevice] = None
+        self._active_source_title: str = ""
+        self._last_game_status_key: Optional[str] = "game.status.init"
+        self._remote_devices: List[PlayerDevice] = []
 
         self.stack = QStackedWidget()
         self.settings_page = SettingsPage()
@@ -57,7 +61,6 @@ class PlexsterApp(QMainWindow):
         self.stack.addWidget(self.game_page)
         self.setCentralWidget(self.stack)
 
-        self.setWindowTitle("Plexster – Musik-Quiz")
         self.setWindowIcon(create_app_icon())
         self.resize(620, 740)
         self.setMinimumSize(520, 620)
@@ -99,10 +102,50 @@ class PlexsterApp(QMainWindow):
         self.clients_loaded_signal.connect(self.update_client_list)
         self.libraries_loaded_signal.connect(self.update_library_list)
         self.song_ready_signal.connect(self.on_song_added_to_queue)
-        self.status_signal.connect(self.game_page.info_label.setText)
+        self.status_signal.connect(self._on_status_text_updated)
         self.queue_update_signal.connect(self.update_queue_ui)
         self.connection_state_signal.connect(self._on_connection_state_changed)
         self.plex_connect_failed_signal.connect(self._on_plex_connect_failed)
+
+    def _set_game_status(self, key: str):
+        self._last_game_status_key = key
+        self.game_page.info_label.setText(t(key))
+
+    @Slot(str)
+    def _on_status_text_updated(self, text: str):
+        self.game_page.info_label.setText(text)
+        for key in (
+            "game.status.scanning",
+            "game.status.no_songs",
+            "game.status.buffering",
+            "game.status.ready",
+            "game.status.load_error",
+        ):
+            if text == t(key):
+                self._last_game_status_key = key
+                break
+
+    def retranslate_ui(self):
+        """Aktualisiert die komplette Desktop-Oberfläche live auf die aktive Sprache."""
+        self.setWindowTitle(t("app.window_title"))
+        self.settings_page.retranslate_ui()
+        self.game_page.retranslate_ui()
+
+        # Gerätenamen (z. B. 'Dieser PC (Lokal)' <-> 'This PC (Local)') neu rendern
+        self._populate_client_list(self._remote_devices)
+        if self._active_playback_device is not None and self._active_source_title:
+            self.game_page.player_info.setText(
+                t(
+                    "game.player_info",
+                    device=self._active_playback_device.label,
+                    source=self._active_source_title,
+                )
+            )
+        if self._last_game_status_key:
+            self.game_page.info_label.setText(t(self._last_game_status_key))
+
+        self._update_plex_summary()
+        self._update_status_pill_for_mode()
 
     def log_debug(self, msg: str):
         ts = datetime.now().strftime("%H:%M:%S")
@@ -111,12 +154,13 @@ class PlexsterApp(QMainWindow):
     def _apply_loaded_config(self):
         self._restoring_config = True
         cfg, err = load_config()
+        set_language(cfg.language)
         if err:
             self.log_debug(err)
         self.cfg = cfg
 
-        self.game_page.queue_size = cfg.queue_size
-        self.game_page.queue_label.setText(f"Puffer: 0/{cfg.queue_size}")
+        self.setWindowTitle(t("app.window_title"))
+        self.game_page.set_queue_count(0, total=cfg.queue_size)
 
         self.settings_page.folder_input.setText(cfg.local_folder)
         self.settings_page.musicbrainz_checkbox.setChecked(cfg.musicbrainz_enabled)
@@ -125,8 +169,8 @@ class PlexsterApp(QMainWindow):
             self.settings_page.set_source_mode(cfg.source_mode, emit_signal=False)
         else:
             self.settings_page.client_combo.setCurrentIndex(0)
-        self._update_plex_summary()
-        self._update_status_pill_for_mode()
+
+        self.retranslate_ui()
         self._restoring_config = False
         self.check_start_readiness()
 
@@ -145,23 +189,30 @@ class PlexsterApp(QMainWindow):
             return
         if self._plex_connected and self.plex_provider.plex:
             mode_hint = (
-                "Plex-Account"
+                t("settings.plex.summary_account_mode")
                 if self.cfg.plex_server_id
                 else self.cfg.url
             )
             self.settings_page.set_plex_summary(
-                f"Verbunden mit {self.plex_provider.plex.friendlyName}  ({mode_hint})"
+                t(
+                    "settings.plex.summary_connected",
+                    name=self.plex_provider.plex.friendlyName,
+                    mode=mode_hint,
+                )
             )
         elif self.cfg.token and self.cfg.plex_server_id:
             self.settings_page.set_plex_summary(
-                f"Account-Server: {self.cfg.plex_server_name or self.cfg.plex_server_id}"
+                t(
+                    "settings.plex.summary_account",
+                    name=self.cfg.plex_server_name or self.cfg.plex_server_id,
+                )
             )
         elif self.cfg.url and self.cfg.token:
-            self.settings_page.set_plex_summary(f"Server: {self.cfg.url}")
-        else:
             self.settings_page.set_plex_summary(
-                "Plex-PIN-Login oder Zugangsdaten in den Einstellungen konfigurieren."
+                t("settings.plex.summary_url", url=self.cfg.url)
             )
+        else:
+            self.settings_page.set_plex_summary(t("settings.plex.summary_missing"))
 
     def _has_valid_plex_credentials(self) -> bool:
         return bool(self.cfg.token.strip()) and bool(
@@ -196,20 +247,31 @@ class PlexsterApp(QMainWindow):
             folder = self.settings_page.folder_input.text().strip()
             if folder and os.path.isdir(folder):
                 folder_name = os.path.basename(os.path.normpath(folder)) or folder
-                self.settings_page.set_connection_state("connected", f"Ordner: {folder_name}")
+                self.settings_page.set_connection_state(
+                    "connected", t("settings.status.folder", name=folder_name)
+                )
             else:
-                self.settings_page.set_connection_state("idle", "Kein Ordner gewählt")
+                self.settings_page.set_connection_state(
+                    "idle", t("settings.status.no_folder")
+                )
         else:
             if self._plex_connected and self.plex_provider.plex:
                 self.settings_page.set_connection_state(
-                    "connected", f"Verbunden: {self.plex_provider.plex.friendlyName}"
+                    "connected",
+                    t(
+                        "settings.status.connected_server",
+                        name=self.plex_provider.plex.friendlyName,
+                    ),
                 )
             elif self._has_valid_plex_credentials():
-                self.settings_page.set_connection_state("idle", "Nicht verbunden")
+                self.settings_page.set_connection_state("idle", t("settings.status.idle"))
             else:
-                self.settings_page.set_connection_state("error", "Einstellungen prüfen")
+                self.settings_page.set_connection_state(
+                    "error", t("settings.status.check_settings")
+                )
 
     def open_settings_dialog(self):
+        prev_lang = self.cfg.language
         dialog = PlexSettingsDialog(
             plex_enabled=self.cfg.plex_enabled,
             url=self.cfg.url,
@@ -217,18 +279,30 @@ class PlexsterApp(QMainWindow):
             server_id=self.cfg.plex_server_id,
             server_name=self.cfg.plex_server_name,
             year_lookup_order=self.cfg.year_lookup_order,
+            language=self.cfg.language,
             parent=self,
         )
         if dialog.exec() != PlexSettingsDialog.Accepted:
+            set_language(prev_lang)
             return
 
-        plex_enabled, url, token, server_id, server_name, year_lookup_order = dialog.get_values()
+        (
+            plex_enabled,
+            url,
+            token,
+            server_id,
+            server_name,
+            year_lookup_order,
+            language,
+        ) = dialog.get_values()
+
         creds_changed = (
             (url != self.cfg.url)
             or (token != self.cfg.token)
             or (server_id != self.cfg.plex_server_id)
         )
         was_enabled = self.cfg.plex_enabled
+        lang_changed = language != prev_lang
 
         self.cfg.plex_enabled = plex_enabled
         self.cfg.url = url
@@ -236,6 +310,13 @@ class PlexsterApp(QMainWindow):
         self.cfg.plex_server_id = server_id
         self.cfg.plex_server_name = server_name
         self.cfg.year_lookup_order = year_lookup_order
+        self.cfg.language = language
+        set_language(language)
+
+        if lang_changed:
+            lang_label = t("dialog.language_de") if language == "de" else t("dialog.language_en")
+            self.retranslate_ui()
+            self.log_debug(t("log.language_changed", language=lang_label))
 
         if not plex_enabled:
             self._plex_connected = False
@@ -244,11 +325,11 @@ class PlexsterApp(QMainWindow):
             self._populate_client_list([])
             self.settings_page.set_plex_enabled(False)
             self.settings_page.client_combo.setCurrentIndex(0)
-            self.log_debug("Plex Media Server wurde deaktiviert (nur lokaler Modus).")
+            self.log_debug(t("log.plex_disabled"))
         else:
             self.settings_page.set_plex_enabled(True)
             if not was_enabled:
-                self.log_debug("Plex Media Server wurde aktiviert.")
+                self.log_debug(t("log.plex_enabled"))
             self._update_plex_summary()
             if (creds_changed or not self._plex_connected) and self.settings_page.current_source_mode() == "plex":
                 if token and (server_id or url):
@@ -260,10 +341,11 @@ class PlexsterApp(QMainWindow):
 
     def _populate_client_list(self, remote_devices: List[PlayerDevice]):
         """Befüllt das Dropdown und hält 'Dieser PC (Lokal)' immer an Index 0."""
+        self._remote_devices = list(remote_devices)
         prev_device = self.settings_page.client_combo.currentData()
         prev_id = prev_device.id if isinstance(prev_device, PlayerDevice) else LOCAL_PC_DEVICE.id
 
-        all_devices = [LOCAL_PC_DEVICE] + list(remote_devices)
+        all_devices = [LOCAL_PC_DEVICE] + self._remote_devices
         self.settings_page.client_combo.blockSignals(True)
         self.settings_page.client_combo.clear()
         restore_idx = 0
@@ -283,19 +365,19 @@ class PlexsterApp(QMainWindow):
         self._persist_config()
 
     def _on_local_folder_changed(self, folder: str):
-        self.log_debug(f"Lokaler Ordner gewählt: {folder}")
+        self.log_debug(t("log.local_folder_selected", folder=folder))
         self._update_status_pill_for_mode()
         self.check_start_readiness()
         self._persist_config()
 
     def _on_musicbrainz_toggled(self, checked: bool):
-        state = "aktiviert" if checked else "deaktiviert"
+        state = t("log.state_enabled") if checked else t("log.state_disabled")
         order_label = (
-            "iTunes → MusicBrainz"
+            t("log.order_itunes_first")
             if self.cfg.year_lookup_order == "itunes_first"
-            else "MusicBrainz → iTunes"
+            else t("log.order_musicbrainz_first")
         )
-        self.log_debug(f"Online-Originaljahr-Check ({order_label}) {state}.")
+        self.log_debug(t("log.online_check_toggled", order=order_label, state=state))
         self._persist_config()
 
     def _set_plex_loading(self, loading: bool):
@@ -317,21 +399,19 @@ class PlexsterApp(QMainWindow):
         server_name_cfg = self.cfg.plex_server_name.strip()
 
         if not token or (not server_id and not url):
-            self.connection_state_signal.emit("error", "Einstellungen prüfen")
-            self.debug_signal.emit(
-                "Bitte per Plex-PIN anmelden oder Server-URL und Token in den Einstellungen hinterlegen."
-            )
+            self.connection_state_signal.emit("error", t("settings.status.check_settings"))
+            self.debug_signal.emit(t("log.plex_creds_missing"))
             return
 
         self._plex_connected = False
         self.settings_page.library_combo.clear()
         self._set_plex_loading(True)
         self.check_start_readiness()
-        self.connection_state_signal.emit("connecting", "Verbinde …")
+        self.connection_state_signal.emit("connecting", t("settings.status.connecting"))
 
         def task():
             try:
-                self.debug_signal.emit("Verbinde mit Plex-Server...")
+                self.debug_signal.emit(t("log.plex_connecting"))
                 server_name, used_url = self.plex_provider.connect_to_server(
                     token=token,
                     server_id=server_id,
@@ -339,15 +419,17 @@ class PlexsterApp(QMainWindow):
                     fallback_url=url,
                 )
                 self._plex_connected = True
-                self.connection_state_signal.emit("connected", f"Verbunden: {server_name}")
-                hint = "Account" if server_id else used_url
-                self.debug_signal.emit(f"Verbunden mit '{server_name}' ({hint}).")
+                self.connection_state_signal.emit(
+                    "connected", t("settings.status.connected_server", name=server_name)
+                )
+                hint = t("log.plex_connected_account") if server_id else used_url
+                self.debug_signal.emit(t("log.plex_connected", name=server_name, hint=hint))
                 self._start_resource_threads()
             except Exception as e:
                 self._plex_connected = False
                 self.plex_provider.disconnect()
-                self.connection_state_signal.emit("error", "Verbindung fehlgeschlagen")
-                self.debug_signal.emit(f"Verbindungsfehler: {e}")
+                self.connection_state_signal.emit("error", t("settings.status.connection_failed"))
+                self.debug_signal.emit(t("log.plex_connect_error", error=e))
                 self.plex_connect_failed_signal.emit()
 
         threading.Thread(target=task, daemon=True).start()
@@ -366,22 +448,22 @@ class PlexsterApp(QMainWindow):
 
     def _load_libraries_task(self):
         try:
-            self.debug_signal.emit("Suche Musik-Mediatheken...")
+            self.debug_signal.emit(t("log.searching_libraries"))
             libs = self.plex_provider.get_music_libraries()
             self.libraries_loaded_signal.emit(libs)
         except Exception as e:
-            self.debug_signal.emit(f"Fehler beim Laden der Mediatheken: {e}")
+            self.debug_signal.emit(t("log.libraries_error", error=e))
             self.libraries_loaded_signal.emit([])
 
     def _load_clients_task(self):
         token = self.cfg.token.strip()
         try:
-            self.debug_signal.emit("Suche Abspielgeräte...")
+            self.debug_signal.emit(t("log.searching_clients"))
             devices = self.plex_provider.get_clients(token, log_cb=self.debug_signal.emit)
-            self.debug_signal.emit(f"{len(devices)} Plex-Abspielgerät(e) gefunden (+ Dieser PC).")
+            self.debug_signal.emit(t("log.clients_found", count=len(devices)))
             self.clients_loaded_signal.emit(devices)
         except Exception as e:
-            self.debug_signal.emit(f"Player-Fehler: {e}")
+            self.debug_signal.emit(t("log.clients_error", error=e))
             self.clients_loaded_signal.emit([])
 
     @Slot(list)
@@ -393,7 +475,7 @@ class PlexsterApp(QMainWindow):
             self.settings_page.library_combo.setCurrentIndex(0)
         self.settings_page.set_libraries_loading(False)
         self._update_plex_summary()
-        self.debug_signal.emit(f"{len(libraries)} Musik-Mediathek(en) gefunden.")
+        self.debug_signal.emit(t("log.libraries_found", count=len(libraries)))
         self.check_start_readiness()
 
     @Slot(list)
@@ -433,7 +515,7 @@ class PlexsterApp(QMainWindow):
         if mode == "local":
             folder = self.settings_page.folder_input.text().strip()
             if not folder or not os.path.isdir(folder):
-                self.debug_signal.emit("Bitte einen gültigen lokalen Musik-Ordner auswählen.")
+                self.debug_signal.emit(t("log.invalid_local_folder"))
                 return
             folder_name = os.path.basename(os.path.normpath(folder)) or folder
             library = MusicLibrary(id=folder, title=folder_name)
@@ -443,18 +525,19 @@ class PlexsterApp(QMainWindow):
             library = self.settings_page.library_combo.currentData()
             device = self.settings_page.client_combo.currentData()
             if not isinstance(library, MusicLibrary) or not isinstance(device, PlayerDevice):
-                self.debug_signal.emit("Bitte gültige Mediathek und Abspielgerät auswählen.")
+                self.debug_signal.emit(t("log.invalid_plex_selection"))
                 return
             provider = self.plex_provider
 
         self.local_player.stop()
         self._is_paused = False
         self._active_playback_device = device
+        self._active_source_title = library.title
         self.game_page.set_paused(False)
         self.game_page.pause_btn.setEnabled(False)
-        self.game_page.round_label.setText("Runde 0")
+        self.game_page.set_round_count(0)
         self.game_page.player_info.setText(
-            f"Ausgabe: {device.label}  •  Quelle: {library.title}"
+            t("game.player_info", device=device.label, source=library.title)
         )
         self.game_page.next_song_btn.setEnabled(False)
         self.game_page.reveal_btn.setEnabled(False)
@@ -471,14 +554,14 @@ class PlexsterApp(QMainWindow):
 
     @Slot(int)
     def update_queue_ui(self, count: int):
-        self.game_page.queue_label.setText(f"Puffer: {count}/{self.cfg.queue_size}")
+        self.game_page.set_queue_count(count, total=self.cfg.queue_size)
         self.game_page.queue_label.setObjectName("badgeReady" if count > 0 else "badge")
         style = self.game_page.queue_label.style()
         style.unpolish(self.game_page.queue_label)
         style.polish(self.game_page.queue_label)
 
-        if count > 0 and self.game_page.info_label.text() == "Lade erste Songs in den Puffer...":
-            self.game_page.info_label.setText("Bereit für den ersten Song!")
+        if count > 0 and self._last_game_status_key == "game.status.buffering":
+            self._set_game_status("game.status.ready")
         if self.stack.currentIndex() == 1:
             self.game_page.next_song_btn.setEnabled(count > 0)
 
@@ -492,7 +575,7 @@ class PlexsterApp(QMainWindow):
 
         track = self.quiz_engine.next_song()
         if track is None:
-            self.status_signal.emit("Warte auf Songs im Puffer...")
+            self._set_game_status("game.status.waiting")
             return
 
         if self.settings_page.current_source_mode() == "local":
@@ -505,24 +588,26 @@ class PlexsterApp(QMainWindow):
         self.game_page.set_paused(False)
         self.game_page.pause_btn.setEnabled(True)
 
-        self.game_page.round_label.setText(f"Runde {self.quiz_engine.round_count}")
+        self.game_page.set_round_count(self.quiz_engine.round_count)
         self.game_page.next_song_btn.setEnabled(not self.quiz_engine.song_queue.empty())
         self.game_page.reveal_btn.setEnabled(True)
-        self.game_page.info_label.setText("Starte Wiedergabe...")
+        self._set_game_status("game.status.starting")
         self.game_page.show_mystery_card()
 
         if device.is_local_pc:
             started = self.local_player.play_track(track)
             if started:
-                self.status_signal.emit("♪ Song läuft auf diesem PC...")
+                self._set_game_status("game.status.playing_local")
         else:
             def task():
                 try:
                     self.plex_provider.play_on_client(device, track)
-                    self.status_signal.emit("♪ Song läuft...")
+                    self.status_signal.emit(t("game.status.playing"))
+                    self._last_game_status_key = "game.status.playing"
                 except Exception as e:
-                    self.debug_signal.emit(f"Abspielfehler: {e}")
-                    self.status_signal.emit("Abspielfehler – Details im Protokoll")
+                    self.debug_signal.emit(t("log.play_error", error=e))
+                    self.status_signal.emit(t("game.status.play_error"))
+                    self._last_game_status_key = "game.status.play_error"
 
             threading.Thread(target=task, daemon=True).start()
 
@@ -538,15 +623,17 @@ class PlexsterApp(QMainWindow):
             self.game_page.set_paused(True)
             if device.is_local_pc:
                 self.local_player.pause()
-                self.status_signal.emit("⏸ Pausiert")
+                self._set_game_status("game.status.paused")
             else:
                 def task():
                     try:
                         self.plex_provider.pause_on_client(device)
-                        self.status_signal.emit("⏸ Pausiert")
+                        self.status_signal.emit(t("game.status.paused"))
+                        self._last_game_status_key = "game.status.paused"
                     except Exception as e:
-                        self.debug_signal.emit(f"Pause-Fehler: {e}")
-                        self.status_signal.emit("Pause fehlgeschlagen – Details im Protokoll")
+                        self.debug_signal.emit(t("log.pause_error", error=e))
+                        self.status_signal.emit(t("game.status.pause_error"))
+                        self._last_game_status_key = "game.status.pause_error"
 
                 threading.Thread(target=task, daemon=True).start()
         else:
@@ -554,29 +641,31 @@ class PlexsterApp(QMainWindow):
             self.game_page.set_paused(False)
             if device.is_local_pc:
                 self.local_player.resume()
-                self.status_signal.emit("♪ Song läuft auf diesem PC...")
+                self._set_game_status("game.status.playing_local")
             else:
                 def task():
                     try:
                         self.plex_provider.resume_on_client(device)
-                        self.status_signal.emit("♪ Song läuft...")
+                        self.status_signal.emit(t("game.status.playing"))
+                        self._last_game_status_key = "game.status.playing"
                     except Exception as e:
-                        self.debug_signal.emit(f"Fortsetzen-Fehler: {e}")
-                        self.status_signal.emit("Fortsetzen fehlgeschlagen – Details im Protokoll")
+                        self.debug_signal.emit(t("log.resume_error", error=e))
+                        self.status_signal.emit(t("game.status.resume_error"))
+                        self._last_game_status_key = "game.status.resume_error"
 
                 threading.Thread(target=task, daemon=True).start()
 
     @Slot(str)
     def _on_local_playback_error(self, message: str):
-        self.debug_signal.emit(f"Lokaler Wiedergabefehler: {message}")
-        self.status_signal.emit("Wiedergabefehler – Details im Protokoll")
+        self.debug_signal.emit(t("log.local_play_error", error=message))
+        self._set_game_status("game.status.local_play_error")
 
     def reveal_song(self):
         track = self.quiz_engine.current_song
         if not track:
             return
         self.game_page.show_solution_card(track)
-        self.game_page.info_label.setText("Auflösung")
+        self._set_game_status("game.status.reveal")
         self.game_page.reveal_btn.setEnabled(False)
 
     def stop_game_and_return(self):
@@ -584,10 +673,11 @@ class PlexsterApp(QMainWindow):
         self.quiz_engine.stop_session()
         self._is_paused = False
         self._active_playback_device = None
+        self._active_source_title = ""
         self.game_page.set_paused(False)
         self.game_page.pause_btn.setEnabled(False)
         self.stack.setCurrentIndex(0)
-        self.debug_signal.emit("Quiz beendet.")
+        self.debug_signal.emit(t("log.quiz_stopped"))
 
     def closeEvent(self, event):
         self.local_player.stop()

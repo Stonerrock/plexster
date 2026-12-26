@@ -3,6 +3,7 @@ from typing import Callable, List, Optional, Tuple
 from plexapi.myplex import MyPlexAccount, MyPlexPinLogin
 from plexapi.server import PlexServer
 
+from core.i18n import t
 from core.models import (
     MusicLibrary,
     PlayerDevice,
@@ -96,7 +97,7 @@ class PlexProvider(MusicProvider):
                     self.plex = plex
                     baseurl = str(getattr(plex, "_baseurl", "") or "")
                     return plex.friendlyName, baseurl
-                raise RuntimeError(f"Server '{server_name or server_id}' wurde im Account nicht gefunden.")
+                raise RuntimeError(t("error.server_not_found", name=server_name or server_id))
             except Exception as e:
                 last_error = e
 
@@ -107,7 +108,7 @@ class PlexProvider(MusicProvider):
 
         if last_error is not None:
             raise last_error
-        raise RuntimeError("Bitte per Plex-PIN anmelden oder Server-URL und Token angeben.")
+        raise RuntimeError(t("error.plex_credentials_needed"))
 
     def disconnect(self) -> None:
         self.plex = None
@@ -135,7 +136,7 @@ class PlexProvider(MusicProvider):
                 self.account = MyPlexAccount(None, None, token)
             except Exception as e:
                 if log_cb:
-                    log_cb(f"Hinweis (MyPlex-Konto): {e}")
+                    log_cb(t("log.myplex_hint", error=e))
 
         if self.account:
             try:
@@ -151,7 +152,7 @@ class PlexProvider(MusicProvider):
                     )
             except Exception as e:
                 if log_cb:
-                    log_cb(f"Hinweis (Sonos-Suche): {e}")
+                    log_cb(t("log.sonos_hint", error=e))
 
             try:
                 for res in self.account.resources():
@@ -171,7 +172,7 @@ class PlexProvider(MusicProvider):
                             pass
             except Exception as e:
                 if log_cb:
-                    log_cb(f"Hinweis (Remote-Player): {e}")
+                    log_cb(t("log.remote_hint", error=e))
 
         if self.plex:
             for client in self.plex.clients():
@@ -273,17 +274,17 @@ class PlexProvider(MusicProvider):
     @staticmethod
     def play_on_client(device: PlayerDevice, track: TrackInfo) -> None:
         if device.raw_obj is None or track.raw_obj is None:
-            raise RuntimeError("Ungültiges Abspielgerät oder Track-Objekt.")
+            raise RuntimeError(t("error.invalid_device_or_track"))
         device.raw_obj.playMedia(track.raw_obj)
 
     @staticmethod
     def pause_on_client(device: PlayerDevice) -> None:
         if device.raw_obj is None:
-            raise RuntimeError("Ungültiges Abspielgerät.")
+            raise RuntimeError(t("error.invalid_device"))
         device.raw_obj.pause(mtype="music")
 
     @staticmethod
     def resume_on_client(device: PlayerDevice) -> None:
         if device.raw_obj is None:
-            raise RuntimeError("Ungültiges Abspielgerät.")
+            raise RuntimeError(t("error.invalid_device"))
         device.raw_obj.play(mtype="music")

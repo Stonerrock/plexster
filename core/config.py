@@ -4,6 +4,8 @@ import sys
 from dataclasses import dataclass
 from typing import Optional, Tuple
 
+from core.i18n import SUPPORTED_LANGUAGES, detect_system_language, set_language, t
+
 
 DEFAULT_URL = "http://localhost:32400"
 DEFAULT_QUEUE_SIZE = 3
@@ -43,6 +45,7 @@ class AppConfig:
     plex_server_id: str = ""
     plex_server_name: str = ""
     year_lookup_order: str = "itunes_first"  # "itunes_first" | "musicbrainz_first"
+    language: str = ""  # "" = Systemsprache erkennen, sonst "de" | "en"
 
 
 def load_config(path: Optional[str] = None) -> Tuple[AppConfig, Optional[str]]:
@@ -59,7 +62,7 @@ def load_config(path: Optional[str] = None) -> Tuple[AppConfig, Optional[str]]:
             if isinstance(loaded, dict):
                 raw = loaded
         except Exception as e:
-            error = f"Konfiguration konnte nicht gelesen werden: {e}"
+            error = t("log.config_read_error", error=e)
 
     url = str(raw.get("url", "")).strip()
     token = str(raw.get("token", "")).strip()
@@ -81,6 +84,11 @@ def load_config(path: Optional[str] = None) -> Tuple[AppConfig, Optional[str]]:
     if year_lookup_order not in ("itunes_first", "musicbrainz_first"):
         year_lookup_order = "itunes_first"
 
+    language = str(raw.get("language", "")).strip().lower()
+    if language not in SUPPORTED_LANGUAGES:
+        language = detect_system_language()
+    set_language(language)
+
     cfg.url = url
     cfg.token = token
     cfg.queue_size = clamp_queue_size(raw.get("queue_size", DEFAULT_QUEUE_SIZE))
@@ -91,6 +99,7 @@ def load_config(path: Optional[str] = None) -> Tuple[AppConfig, Optional[str]]:
     cfg.plex_server_id = str(raw.get("plex_server_id", "")).strip()
     cfg.plex_server_name = str(raw.get("plex_server_name", "")).strip()
     cfg.year_lookup_order = year_lookup_order
+    cfg.language = language
     return cfg, error
 
 
@@ -98,6 +107,7 @@ def save_config(cfg: AppConfig, path: Optional[str] = None) -> Optional[str]:
     """Speichert die Konfiguration formatiert als UTF-8 JSON."""
     target_path = path if path is not None else CONFIG_FILE
     order = cfg.year_lookup_order if cfg.year_lookup_order in ("itunes_first", "musicbrainz_first") else "itunes_first"
+    lang = cfg.language if cfg.language in SUPPORTED_LANGUAGES else detect_system_language()
     payload = {
         "url": cfg.url.strip(),
         "token": cfg.token.strip(),
@@ -109,10 +119,11 @@ def save_config(cfg: AppConfig, path: Optional[str] = None) -> Optional[str]:
         "plex_server_id": cfg.plex_server_id.strip(),
         "plex_server_name": cfg.plex_server_name.strip(),
         "year_lookup_order": order,
+        "language": lang,
     }
     try:
         with open(target_path, "w", encoding="utf-8") as f:
             json.dump(payload, f, indent=2)
         return None
     except Exception as e:
-        return f"Konfiguration konnte nicht gespeichert werden: {e}"
+        return t("log.config_save_error", error=e)

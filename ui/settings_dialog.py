@@ -1,5 +1,5 @@
 import threading
-from typing import List, Optional, Tuple
+from typing import List, Tuple
 
 from PySide6.QtCore import Qt, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
@@ -17,13 +17,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from core.i18n import get_language, set_language, t
 from core.models import PlexServerInfo
 from providers.plex_provider import PlexProvider
 from ui.theme import AccentCheckBox, ChevronComboBox, create_app_icon, set_widget_property
 
 
 class PlexSettingsDialog(QDialog):
-    """Einstellungs-Dialog für Online-Reihenfolge, Plex-PIN-Login, Server-Auswahl & Hilfe."""
+    """Einstellungs-Dialog für Sprache, Online-Reihenfolge, Plex-PIN-Login & Hilfe."""
 
     test_finished = Signal(str, str)  # (state, message)
     pin_code_ready = Signal(str)
@@ -39,22 +40,29 @@ class PlexSettingsDialog(QDialog):
         server_id: str = "",
         server_name: str = "",
         year_lookup_order: str = "itunes_first",
+        language: str = "",
         parent=None,
     ):
         super().__init__(parent)
         self.setObjectName("settingsDialog")
-        self.setWindowTitle("Einstellungen – Plexster")
         self.setWindowIcon(create_app_icon())
         self.setModal(True)
-        self.resize(560, 720)
+        self.resize(560, 740)
         self.setMinimumSize(500, 560)
 
+        self._initial_language = language or get_language()
+        set_language(self._initial_language)
         self._initial_server_id = server_id
         self._initial_server_name = server_name
         self._pin_login = None
         self._pin_active = False
+        self._testing_connection = False
+        self._loading_servers = False
+        self._has_saved_server = bool(server_id or server_name)
+        self._saved_server_label_name = server_name or server_id
 
         self._init_ui(plex_enabled, url, token, server_id, server_name, year_lookup_order)
+        self.retranslate_ui()
 
         self.test_finished.connect(self._on_test_finished)
         self.pin_code_ready.connect(self._on_pin_code_ready)
@@ -75,16 +83,15 @@ class PlexSettingsDialog(QDialog):
         outer_layout.setContentsMargins(20, 18, 20, 18)
         outer_layout.setSpacing(12)
 
-        header = QLabel("EINSTELLUNGEN")
-        header.setObjectName("appTitle")
-        header.setStyleSheet("font-size: 20px; letter-spacing: 2px;")
-        outer_layout.addWidget(header)
+        self.header_label = QLabel()
+        self.header_label.setObjectName("appTitle")
+        self.header_label.setStyleSheet("font-size: 20px; letter-spacing: 2px;")
+        outer_layout.addWidget(self.header_label)
 
-        subtitle = QLabel("Online-Jahresprüfung und Plex-Verbindung (lokal, Internet & VPN).")
-        subtitle.setObjectName("appSubtitle")
-        outer_layout.addWidget(subtitle)
+        self.subtitle_label = QLabel()
+        self.subtitle_label.setObjectName("appSubtitle")
+        outer_layout.addWidget(self.subtitle_label)
 
-        # Scrollbarer Hauptbereich
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
@@ -96,6 +103,33 @@ class PlexSettingsDialog(QDialog):
         layout.setContentsMargins(0, 0, 6, 0)
         layout.setSpacing(14)
 
+        # Karte 0: Sprache
+        lang_card = QFrame()
+        lang_card.setObjectName("card")
+        lang_layout = QVBoxLayout(lang_card)
+        lang_layout.setContentsMargins(16, 13, 16, 13)
+        lang_layout.setSpacing(10)
+
+        self.lang_title = QLabel()
+        self.lang_title.setObjectName("sectionTitle")
+        lang_layout.addWidget(self.lang_title)
+
+        lang_form = QFormLayout()
+        lang_form.setSpacing(10)
+        lang_form.setLabelAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        self.lang_label = QLabel()
+        self.lang_label.setObjectName("fieldLabel")
+        self.lang_label.setMinimumWidth(96)
+
+        self.lang_combo = ChevronComboBox()
+        self.lang_combo.addItem("Deutsch", "de")
+        self.lang_combo.addItem("English", "en")
+        self.lang_combo.setCurrentIndex(0 if self._initial_language == "de" else 1)
+        self.lang_combo.currentIndexChanged.connect(self._on_language_preview_changed)
+        lang_form.addRow(self.lang_label, self.lang_combo)
+        lang_layout.addLayout(lang_form)
+        layout.addWidget(lang_card)
+
         # Karte 1: Online-Jahresprüfung
         lookup_card = QFrame()
         lookup_card.setObjectName("card")
@@ -103,61 +137,59 @@ class PlexSettingsDialog(QDialog):
         lookup_layout.setContentsMargins(16, 14, 16, 14)
         lookup_layout.setSpacing(10)
 
-        lookup_title = QLabel("ONLINE-JAHRESPRÜFUNG")
-        lookup_title.setObjectName("sectionTitle")
-        lookup_layout.addWidget(lookup_title)
+        self.lookup_title = QLabel()
+        self.lookup_title.setObjectName("sectionTitle")
+        lookup_layout.addWidget(self.lookup_title)
 
         lookup_form = QFormLayout()
         lookup_form.setSpacing(10)
         lookup_form.setLabelAlignment(Qt.AlignLeft | Qt.AlignVCenter)
-        order_label = QLabel("Reihenfolge")
-        order_label.setObjectName("fieldLabel")
-        order_label.setMinimumWidth(96)
+        self.order_label = QLabel()
+        self.order_label.setObjectName("fieldLabel")
+        self.order_label.setMinimumWidth(96)
 
         self.order_combo = ChevronComboBox()
-        self.order_combo.addItem("iTunes → MusicBrainz (Empfohlen)", "itunes_first")
-        self.order_combo.addItem("MusicBrainz → iTunes", "musicbrainz_first")
+        self.order_combo.addItem("", "itunes_first")
+        self.order_combo.addItem("", "musicbrainz_first")
         self.order_combo.setCurrentIndex(1 if year_lookup_order == "musicbrainz_first" else 0)
-        lookup_form.addRow(order_label, self.order_combo)
+        lookup_form.addRow(self.order_label, self.order_combo)
         lookup_layout.addLayout(lookup_form)
 
-        lookup_hint = QLabel(
-            "Der zweite Dienst dient automatisch als Fallback bei Fehlern, Cooldown oder fehlendem Treffer."
-        )
-        lookup_hint.setObjectName("hintText")
-        lookup_hint.setWordWrap(True)
-        lookup_layout.addWidget(lookup_hint)
+        self.lookup_hint = QLabel()
+        self.lookup_hint.setObjectName("hintText")
+        self.lookup_hint.setWordWrap(True)
+        lookup_layout.addWidget(self.lookup_hint)
         layout.addWidget(lookup_card)
 
         # Checkbox: Plex aktivieren / deaktivieren
-        self.plex_enabled_checkbox = AccentCheckBox("Plex Media Server aktivieren")
+        self.plex_enabled_checkbox = AccentCheckBox()
         self.plex_enabled_checkbox.setFixedHeight(28)
         self.plex_enabled_checkbox.setChecked(plex_enabled)
         self.plex_enabled_checkbox.toggled.connect(self._update_fields_enabled)
         layout.addWidget(self.plex_enabled_checkbox)
 
-        # Karte 2: Plex-Verbindung (PIN-Login, Server-Auswahl, Manuelle URL, Hilfe)
+        # Karte 2: Plex-Verbindung
         self.creds_card = QFrame()
         self.creds_card.setObjectName("card")
         creds_layout = QVBoxLayout(self.creds_card)
         creds_layout.setContentsMargins(16, 15, 16, 15)
         creds_layout.setSpacing(12)
 
-        card_title = QLabel("PLEX-VERBINDUNG")
-        card_title.setObjectName("sectionTitle")
-        creds_layout.addWidget(card_title)
+        self.card_title = QLabel()
+        self.card_title.setObjectName("sectionTitle")
+        creds_layout.addWidget(self.card_title)
 
         # PIN-Login-Zeile
         pin_row = QHBoxLayout()
         pin_row.setSpacing(8)
-        self.pin_login_btn = QPushButton("Mit Plex-Account anmelden (PIN)")
+        self.pin_login_btn = QPushButton()
         self.pin_login_btn.setObjectName("actionBlue")
         self.pin_login_btn.setFixedHeight(40)
         self.pin_login_btn.setCursor(Qt.PointingHandCursor)
         self.pin_login_btn.clicked.connect(self._start_pin_login)
         pin_row.addWidget(self.pin_login_btn, 1)
 
-        self.pin_cancel_btn = QPushButton("Abbrechen")
+        self.pin_cancel_btn = QPushButton()
         self.pin_cancel_btn.setObjectName("secondaryOutline")
         self.pin_cancel_btn.setFixedHeight(40)
         self.pin_cancel_btn.setVisible(False)
@@ -166,7 +198,7 @@ class PlexSettingsDialog(QDialog):
         pin_row.addWidget(self.pin_cancel_btn)
         creds_layout.addLayout(pin_row)
 
-        # PIN-Anzeige-Box (erscheint beim PIN-Login)
+        # PIN-Anzeige-Box
         self.pin_box = QFrame()
         self.pin_box.setObjectName("pinBox")
         self.pin_box.setStyleSheet(
@@ -177,7 +209,7 @@ class PlexSettingsDialog(QDialog):
         pin_box_layout.setContentsMargins(14, 12, 14, 12)
         pin_box_layout.setSpacing(8)
 
-        self.pin_status_label = QLabel("Fordere PIN bei plex.tv an …")
+        self.pin_status_label = QLabel()
         self.pin_status_label.setObjectName("metaText")
         self.pin_status_label.setAlignment(Qt.AlignCenter)
         pin_box_layout.addWidget(self.pin_status_label)
@@ -191,14 +223,14 @@ class PlexSettingsDialog(QDialog):
 
         pin_actions = QHBoxLayout()
         pin_actions.setSpacing(8)
-        self.open_link_btn = QPushButton("plex.tv/link öffnen")
+        self.open_link_btn = QPushButton()
         self.open_link_btn.setObjectName("secondaryOutline")
         self.open_link_btn.setCursor(Qt.PointingHandCursor)
         self.open_link_btn.clicked.connect(
             lambda: QDesktopServices.openUrl(QUrl("https://plex.tv/link"))
         )
 
-        self.copy_pin_btn = QPushButton("Code kopieren")
+        self.copy_pin_btn = QPushButton()
         self.copy_pin_btn.setObjectName("smallButton")
         self.copy_pin_btn.setCursor(Qt.PointingHandCursor)
         self.copy_pin_btn.clicked.connect(self._copy_pin_code)
@@ -210,29 +242,29 @@ class PlexSettingsDialog(QDialog):
         pin_box_layout.addLayout(pin_actions)
         creds_layout.addWidget(self.pin_box)
 
-        # Server-Dropdown (eigene + freigegebene Account-Server)
+        # Server-Dropdown
         server_row = QHBoxLayout()
         server_row.setSpacing(8)
-        server_label = QLabel("Plex-Server")
-        server_label.setObjectName("fieldLabel")
-        server_label.setMinimumWidth(96)
+        self.server_label = QLabel()
+        self.server_label.setObjectName("fieldLabel")
+        self.server_label.setMinimumWidth(96)
 
         self.server_combo = ChevronComboBox()
-        self.server_combo.addItem("Manuelle Server-URL verwenden", ("", ""))
+        self.server_combo.addItem("", ("", ""))
         if server_id or server_name:
             self.server_combo.addItem(
-                f"{server_name or server_id} (Gespeichert)",
+                t("server.saved", name=server_name or server_id),
                 (server_id, server_name),
             )
             self.server_combo.setCurrentIndex(1)
 
-        self.load_servers_btn = QPushButton("Server laden")
+        self.load_servers_btn = QPushButton()
         self.load_servers_btn.setObjectName("smallButton")
         self.load_servers_btn.setFixedHeight(32)
         self.load_servers_btn.setCursor(Qt.PointingHandCursor)
         self.load_servers_btn.clicked.connect(self._load_servers_from_token)
 
-        server_row.addWidget(server_label)
+        server_row.addWidget(self.server_label)
         server_row.addWidget(self.server_combo, 1)
         server_row.addWidget(self.load_servers_btn)
         creds_layout.addLayout(server_row)
@@ -241,33 +273,31 @@ class PlexSettingsDialog(QDialog):
         divider.setObjectName("divider")
         creds_layout.addWidget(divider)
 
-        # Manuelle Alternative (URL & Token)
-        manual_label = QLabel("MANUELLE EINGABE (ALTERNATIVE)")
-        manual_label.setObjectName("hintText")
-        manual_label.setStyleSheet("font-weight: 700; letter-spacing: 0.5px;")
-        creds_layout.addWidget(manual_label)
+        # Manuelle Eingabe
+        self.manual_label = QLabel()
+        self.manual_label.setObjectName("hintText")
+        self.manual_label.setStyleSheet("font-weight: 700; letter-spacing: 0.5px;")
+        creds_layout.addWidget(self.manual_label)
 
         form = QFormLayout()
         form.setSpacing(10)
         form.setLabelAlignment(Qt.AlignLeft | Qt.AlignVCenter)
 
-        url_label = QLabel("Server-URL")
-        url_label.setObjectName("fieldLabel")
-        url_label.setMinimumWidth(96)
+        self.url_label = QLabel()
+        self.url_label.setObjectName("fieldLabel")
+        self.url_label.setMinimumWidth(96)
         self.url_input = QLineEdit(url)
-        self.url_input.setPlaceholderText("http://192.168.x.x:32400")
         self.url_input.setClearButtonEnabled(True)
 
-        token_label = QLabel("Plex-Token")
-        token_label.setObjectName("fieldLabel")
-        token_label.setMinimumWidth(96)
+        self.token_label = QLabel()
+        self.token_label.setObjectName("fieldLabel")
+        self.token_label.setMinimumWidth(96)
         token_row = QHBoxLayout()
         token_row.setSpacing(8)
         self.token_input = QLineEdit(token)
-        self.token_input.setPlaceholderText("X-Plex-Token eingeben")
         self.token_input.setEchoMode(QLineEdit.Password)
 
-        self.toggle_token_btn = QPushButton("Anzeigen")
+        self.toggle_token_btn = QPushButton()
         self.toggle_token_btn.setObjectName("smallButton")
         self.toggle_token_btn.setFixedWidth(84)
         self.toggle_token_btn.setCursor(Qt.PointingHandCursor)
@@ -276,19 +306,19 @@ class PlexSettingsDialog(QDialog):
         token_row.addWidget(self.token_input, 1)
         token_row.addWidget(self.toggle_token_btn)
 
-        form.addRow(url_label, self.url_input)
-        form.addRow(token_label, token_row)
+        form.addRow(self.url_label, self.url_input)
+        form.addRow(self.token_label, token_row)
         creds_layout.addLayout(form)
 
         # Verbindung testen
         test_row = QHBoxLayout()
         test_row.setSpacing(10)
-        self.test_btn = QPushButton("Verbindung testen")
+        self.test_btn = QPushButton()
         self.test_btn.setObjectName("secondaryOutline")
         self.test_btn.setCursor(Qt.PointingHandCursor)
         self.test_btn.clicked.connect(self._test_connection)
 
-        self.test_status_label = QLabel("Noch nicht getestet")
+        self.test_status_label = QLabel()
         self.test_status_label.setObjectName("statusPill")
         self.test_status_label.setProperty("state", "idle")
         self.test_status_label.setWordWrap(True)
@@ -297,8 +327,8 @@ class PlexSettingsDialog(QDialog):
         test_row.addWidget(self.test_status_label, 1)
         creds_layout.addLayout(test_row)
 
-        # Aufklappbare Hilfe-Infobox: die 2 Verbindungsarten
-        self.help_toggle_btn = QPushButton("▸ Verbindungsarten erklärt (PIN, Manuell / VPN)")
+        # Aufklappbare Hilfe-Infobox
+        self.help_toggle_btn = QPushButton()
         self.help_toggle_btn.setObjectName("ghostButton")
         self.help_toggle_btn.setCheckable(True)
         self.help_toggle_btn.setCursor(Qt.PointingHandCursor)
@@ -314,29 +344,16 @@ class PlexSettingsDialog(QDialog):
         self.help_box.setVisible(False)
         help_layout = QVBoxLayout(self.help_box)
         help_layout.setContentsMargins(12, 10, 12, 10)
-        help_text = QLabel(
-            "<div style='color:#D1D5DB; font-size:12px; line-height:1.45;'>"
-            "<b>1. Plex-Login per PIN (Empfohlen / auch für Freunde):</b><br>"
-            "Einfach über <b>plex.tv/link</b> anmelden – funktioniert lokal und unterwegs "
-            "über das Internet, ohne URL oder Token heraussuchen zu müssen.<br><br>"
-            "<b>2. Manuelle Eingabe (Server-URL + Plex-Token):</b><br>"
-            "• <b>Lokal / per VPN (am sichersten für privat):</b> Im Heimnetz oder bei aktiver "
-            "VPN-Verbindung einfach die lokale IP-Adresse (z. B. <code>http://192.168.x.x:32400</code>) "
-            "samt Plex-Token eintragen.<br>"
-            "• <b>Extern über das Internet:</b> Wenn auf dem Server Fernzugriff aktiv ist, "
-            "die externe Adresse (z. B. <code>https://&lt;deine-domain&gt;:32400</code> oder "
-            "<code>*.plex.direct</code>) samt Plex-Token eintragen."
-            "</div>"
-        )
-        help_text.setWordWrap(True)
-        help_text.setTextFormat(Qt.RichText)
-        help_text.setStyleSheet("border: none; background: transparent;")
-        help_layout.addWidget(help_text)
+        self.help_text = QLabel()
+        self.help_text.setWordWrap(True)
+        self.help_text.setTextFormat(Qt.RichText)
+        self.help_text.setStyleSheet("border: none; background: transparent;")
+        help_layout.addWidget(self.help_text)
         creds_layout.addWidget(self.help_box)
 
-        hint = QLabel("Zugangsdaten und gewählter Server werden nur lokal in config.json gespeichert.")
-        hint.setObjectName("hintText")
-        creds_layout.addWidget(hint)
+        self.storage_hint = QLabel()
+        self.storage_hint.setObjectName("hintText")
+        creds_layout.addWidget(self.storage_hint)
 
         layout.addWidget(self.creds_card)
         layout.addStretch(1)
@@ -349,14 +366,14 @@ class PlexSettingsDialog(QDialog):
         footer.setSpacing(10)
         footer.addStretch(1)
 
-        self.cancel_btn = QPushButton("Abbrechen")
+        self.cancel_btn = QPushButton()
         self.cancel_btn.setObjectName("secondaryOutline")
         self.cancel_btn.setMinimumWidth(110)
         self.cancel_btn.setFixedHeight(40)
         self.cancel_btn.setCursor(Qt.PointingHandCursor)
         self.cancel_btn.clicked.connect(self.reject)
 
-        self.save_btn = QPushButton("Speichern")
+        self.save_btn = QPushButton()
         self.save_btn.setObjectName("primaryGold")
         self.save_btn.setMinimumWidth(120)
         self.save_btn.setFixedHeight(40)
@@ -369,10 +386,76 @@ class PlexSettingsDialog(QDialog):
 
         self._update_fields_enabled(plex_enabled)
 
+    def _on_language_preview_changed(self):
+        lang = self.lang_combo.currentData() or "en"
+        set_language(lang)
+        self.retranslate_ui()
+
+    def retranslate_ui(self):
+        """Aktualisiert sämtliche Texte im Einstellungs-Dialog sofort."""
+        self.setWindowTitle(t("dialog.window_title"))
+        self.header_label.setText(t("dialog.header"))
+        self.subtitle_label.setText(t("dialog.subtitle"))
+
+        self.lang_title.setText(t("dialog.section.language"))
+        self.lang_label.setText(t("dialog.language_label"))
+        self.lang_combo.setItemText(0, t("dialog.language_de"))
+        self.lang_combo.setItemText(1, t("dialog.language_en"))
+
+        self.lookup_title.setText(t("dialog.section.lookup"))
+        self.order_label.setText(t("dialog.order_label"))
+        self.order_combo.setItemText(0, t("dialog.order.itunes_first"))
+        self.order_combo.setItemText(1, t("dialog.order.musicbrainz_first"))
+        self.lookup_hint.setText(t("dialog.order_hint"))
+
+        self.plex_enabled_checkbox.setText(t("dialog.plex_enabled"))
+        self.card_title.setText(t("dialog.section.plex"))
+        self.pin_login_btn.setText(t("dialog.pin_login_btn"))
+        self.pin_cancel_btn.setText(t("dialog.pin_cancel_btn"))
+        self.open_link_btn.setText(t("dialog.pin.open_link"))
+        self.copy_pin_btn.setText(t("dialog.pin.copy_code"))
+
+        if self._pin_active:
+            if self.pin_code_label.text() == "----":
+                self.pin_status_label.setText(t("dialog.pin.requesting"))
+            else:
+                self.pin_status_label.setText(t("dialog.pin.instructions"))
+
+        self.server_label.setText(t("dialog.server_label"))
+        if self.server_combo.count() > 0:
+            self.server_combo.setItemText(0, t("dialog.server_manual"))
+        if self._has_saved_server and self.server_combo.count() == 2:
+            self.server_combo.setItemText(1, t("server.saved", name=self._saved_server_label_name))
+        self.load_servers_btn.setText(
+            t("settings.refresh_btn_loading") if self._loading_servers else t("dialog.load_servers_btn")
+        )
+
+        self.manual_label.setText(t("dialog.manual_header"))
+        self.url_label.setText(t("dialog.url_label"))
+        self.url_input.setPlaceholderText(t("dialog.url_placeholder"))
+        self.token_label.setText(t("dialog.token_label"))
+        self.token_input.setPlaceholderText(t("dialog.token_placeholder"))
+        if self.token_input.echoMode() == QLineEdit.Password:
+            self.toggle_token_btn.setText(t("dialog.token_show"))
+        else:
+            self.toggle_token_btn.setText(t("dialog.token_hide"))
+
+        self.test_btn.setText(t("dialog.test_btn_busy") if self._testing_connection else t("dialog.test_btn"))
+        if self.test_status_label.property("state") == "idle":
+            self.test_status_label.setText(t("dialog.test_idle"))
+
+        prefix = "▾" if self.help_toggle_btn.isChecked() else "▸"
+        self.help_toggle_btn.setText(t("dialog.help_toggle", prefix=prefix))
+        self.help_text.setText(t("dialog.help_html"))
+
+        self.storage_hint.setText(t("dialog.storage_hint"))
+        self.cancel_btn.setText(t("dialog.cancel_btn"))
+        self.save_btn.setText(t("dialog.save_btn"))
+
     def _toggle_help_box(self, checked: bool):
         self.help_box.setVisible(checked)
         prefix = "▾" if checked else "▸"
-        self.help_toggle_btn.setText(f"{prefix} Verbindungsarten erklärt (PIN, Manuell / VPN)")
+        self.help_toggle_btn.setText(t("dialog.help_toggle", prefix=prefix))
 
     def _update_fields_enabled(self, enabled: bool):
         self.creds_card.setEnabled(enabled)
@@ -380,10 +463,10 @@ class PlexSettingsDialog(QDialog):
     def _toggle_token_visibility(self):
         if self.token_input.echoMode() == QLineEdit.Password:
             self.token_input.setEchoMode(QLineEdit.Normal)
-            self.toggle_token_btn.setText("Verbergen")
+            self.toggle_token_btn.setText(t("dialog.token_hide"))
         else:
             self.token_input.setEchoMode(QLineEdit.Password)
-            self.toggle_token_btn.setText("Anzeigen")
+            self.toggle_token_btn.setText(t("dialog.token_show"))
 
     def _copy_pin_code(self):
         code = self.pin_code_label.text().strip()
@@ -391,7 +474,7 @@ class PlexSettingsDialog(QDialog):
             clipboard = QApplication.clipboard()
             if clipboard is not None:
                 clipboard.setText(code)
-            self.pin_status_label.setText(f"Code '{code}' kopiert – jetzt auf plex.tv/link bestätigen.")
+            self.pin_status_label.setText(t("dialog.pin.copied", code=code))
 
     def _set_test_status(self, state: str, text: str):
         self.test_status_label.setText(text)
@@ -404,7 +487,7 @@ class PlexSettingsDialog(QDialog):
         self.pin_cancel_btn.setVisible(True)
         self.pin_box.setVisible(True)
         self.pin_code_label.setText("----")
-        self.pin_status_label.setText("Fordere 4-stelligen PIN bei plex.tv an …")
+        self.pin_status_label.setText(t("dialog.pin.requesting"))
 
         def task():
             try:
@@ -413,7 +496,7 @@ class PlexSettingsDialog(QDialog):
                 pinlogin.run(timeout=180)
                 code = pinlogin.pin
                 if not code:
-                    self.pin_login_failed.emit("Konnte keinen PIN von plex.tv abrufen.")
+                    self.pin_login_failed.emit(t("dialog.pin.error_no_code"))
                     return
                 if not self._pin_active:
                     return
@@ -424,12 +507,12 @@ class PlexSettingsDialog(QDialog):
                 if success and pinlogin.token:
                     self.pin_login_succeeded.emit(pinlogin.token)
                 elif pinlogin.expired:
-                    self.pin_login_failed.emit("PIN abgelaufen. Bitte erneut versuchen.")
+                    self.pin_login_failed.emit(t("dialog.pin.error_expired"))
                 else:
-                    self.pin_login_failed.emit("Anmeldung nicht abgeschlossen.")
+                    self.pin_login_failed.emit(t("dialog.pin.error_incomplete"))
             except Exception as e:
                 if self._pin_active:
-                    self.pin_login_failed.emit(f"PIN-Login fehlgeschlagen: {e}")
+                    self.pin_login_failed.emit(t("dialog.pin.error_generic", error=e))
 
         threading.Thread(target=task, daemon=True).start()
 
@@ -452,7 +535,7 @@ class PlexSettingsDialog(QDialog):
     @Slot(str)
     def _on_pin_code_ready(self, code: str):
         self.pin_code_label.setText(code)
-        self.pin_status_label.setText("Öffne https://plex.tv/link und gib diesen Code ein:")
+        self.pin_status_label.setText(t("dialog.pin.instructions"))
 
     @Slot(str)
     def _on_pin_login_succeeded(self, token: str):
@@ -460,9 +543,9 @@ class PlexSettingsDialog(QDialog):
         self._pin_login = None
         self.pin_cancel_btn.setVisible(False)
         self.pin_login_btn.setEnabled(True)
-        self.pin_status_label.setText("Anmeldung erfolgreich! Lade verfügbare Server …")
+        self.pin_status_label.setText(t("dialog.pin.success_loading"))
         self.token_input.setText(token)
-        self._set_test_status("connecting", "Lade Account-Server …")
+        self._set_test_status("connecting", t("dialog.servers_loading"))
         self._load_servers_from_token(auto_select_first=True)
 
     @Slot(str)
@@ -472,15 +555,16 @@ class PlexSettingsDialog(QDialog):
         self.pin_cancel_btn.setVisible(False)
         self.pin_login_btn.setEnabled(True)
         self.pin_status_label.setText(message)
-        self._set_test_status("error", "PIN-Login fehlgeschlagen")
+        self._set_test_status("error", t("dialog.pin.error_status"))
 
     def _load_servers_from_token(self, auto_select_first: bool = False):
         token = self.token_input.text().strip()
         if not token:
-            self._set_test_status("error", "Token fehlt oder PIN nutzen")
+            self._set_test_status("error", t("dialog.test_missing_token"))
             return
+        self._loading_servers = True
         self.load_servers_btn.setEnabled(False)
-        self.load_servers_btn.setText("Lädt …")
+        self.load_servers_btn.setText(t("settings.refresh_btn_loading"))
 
         def task():
             try:
@@ -494,19 +578,21 @@ class PlexSettingsDialog(QDialog):
 
     @Slot(list, str)
     def _on_servers_loaded(self, servers: List[PlexServerInfo], error_msg: str):
+        self._loading_servers = False
         self.load_servers_btn.setEnabled(True)
-        self.load_servers_btn.setText("Server laden")
+        self.load_servers_btn.setText(t("dialog.load_servers_btn"))
 
         if error_msg:
-            self._set_test_status("error", "Server-Abruf fehlgeschlagen")
-            self.pin_status_label.setText(f"Server konnten nicht geladen werden: {error_msg}")
+            self._set_test_status("error", t("dialog.servers_error_status"))
+            self.pin_status_label.setText(t("dialog.servers_error_msg", error=error_msg))
             return
 
         prev_data = self.server_combo.currentData()
         prev_id = prev_data[0] if isinstance(prev_data, (tuple, list)) and len(prev_data) == 2 else self._initial_server_id
 
+        self._has_saved_server = False
         self.server_combo.clear()
-        self.server_combo.addItem("Manuelle Server-URL verwenden", ("", ""))
+        self.server_combo.addItem(t("dialog.server_manual"), ("", ""))
         selected_idx = 0
         for idx, srv in enumerate(servers, start=1):
             self.server_combo.addItem(srv.label, (srv.id, srv.name))
@@ -521,9 +607,9 @@ class PlexSettingsDialog(QDialog):
 
         if servers:
             self.pin_box.setVisible(False)
-            self._set_test_status("connected", f"{len(servers)} Server gefunden")
+            self._set_test_status("connected", t("dialog.servers_found", count=len(servers)))
         else:
-            self._set_test_status("error", "Keine Server im Account")
+            self._set_test_status("error", t("dialog.servers_none"))
 
     def _test_connection(self):
         token = self.token_input.text().strip()
@@ -532,15 +618,16 @@ class PlexSettingsDialog(QDialog):
         server_id, server_name = server_data if isinstance(server_data, (tuple, list)) and len(server_data) == 2 else ("", "")
 
         if not token:
-            self._set_test_status("error", "Token fehlt oder PIN nutzen")
+            self._set_test_status("error", t("dialog.test_missing_token"))
             return
         if not server_id and not url:
-            self._set_test_status("error", "Server oder URL wählen")
+            self._set_test_status("error", t("dialog.test_missing_target"))
             return
 
+        self._testing_connection = True
         self.test_btn.setEnabled(False)
-        self.test_btn.setText("Teste …")
-        self._set_test_status("connecting", "Verbinde …")
+        self.test_btn.setText(t("dialog.test_btn_busy"))
+        self._set_test_status("connecting", t("dialog.test_connecting"))
 
         def task():
             try:
@@ -552,26 +639,28 @@ class PlexSettingsDialog(QDialog):
                     fallback_url=url,
                     timeout=8,
                 )
-                suffix = " (Account)" if server_id else f" ({used_url})"
-                self.test_finished.emit("connected", f"OK: {friendly_name}{suffix}")
+                suffix = t("dialog.test_ok_account") if server_id else f" ({used_url})"
+                self.test_finished.emit("connected", t("dialog.test_ok", name=friendly_name, suffix=suffix))
             except Exception as e:
                 short_err = str(e).strip()
                 if len(short_err) > 60:
                     short_err = short_err[:57] + "…"
-                self.test_finished.emit("error", f"Fehler: {short_err}")
+                self.test_finished.emit("error", t("dialog.test_error", error=short_err))
 
         threading.Thread(target=task, daemon=True).start()
 
     @Slot(str, str)
     def _on_test_finished(self, state: str, message: str):
+        self._testing_connection = False
         self.test_btn.setEnabled(True)
-        self.test_btn.setText("Verbindung testen")
+        self.test_btn.setText(t("dialog.test_btn"))
         self._set_test_status(state, message)
 
-    def get_values(self) -> Tuple[bool, str, str, str, str, str]:
+    def get_values(self) -> Tuple[bool, str, str, str, str, str, str]:
         server_data = self.server_combo.currentData()
         server_id, server_name = server_data if isinstance(server_data, (tuple, list)) and len(server_data) == 2 else ("", "")
         order = self.order_combo.currentData() or "itunes_first"
+        language = self.lang_combo.currentData() or self._initial_language
         return (
             self.plex_enabled_checkbox.isChecked(),
             self.url_input.text().strip(),
@@ -579,10 +668,12 @@ class PlexSettingsDialog(QDialog):
             server_id,
             server_name,
             order,
+            language,
         )
 
     def reject(self):
         self._stop_pin_login_thread()
+        set_language(self._initial_language)
         super().reject()
 
     def accept(self):
@@ -591,4 +682,5 @@ class PlexSettingsDialog(QDialog):
 
     def closeEvent(self, event):
         self._stop_pin_login_thread()
+        set_language(self._initial_language)
         super().closeEvent(event)

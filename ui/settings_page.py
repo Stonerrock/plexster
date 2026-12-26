@@ -14,11 +14,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from core.i18n import t
 from ui.theme import AccentCheckBox, ChevronComboBox, set_widget_property
 
 
 class SettingsPage(QWidget):
-    """Aufgeräumter Startbildschirm mit Quellen-Auswahl, Lade-Status und Quiz-Optionen."""
+    """Aufgeräumter Startbildschirm mit Quellen-Auswahl, Lade-Status und Live-i18n."""
 
     start_quiz = Signal()
     open_settings_requested = Signal()
@@ -34,6 +35,7 @@ class SettingsPage(QWidget):
         self._clients_loading = False
         self._plex_btn_state = "idle"
         self._init_ui()
+        self.retranslate_ui()
 
     def _init_ui(self):
         layout = QVBoxLayout(self)
@@ -48,17 +50,17 @@ class SettingsPage(QWidget):
         title_col.setSpacing(2)
         title_label = QLabel("PLEXSTER")
         title_label.setObjectName("appTitle")
-        self.subtitle_label = QLabel("Musik-Quiz für Plex & lokale Ordner")
+        self.subtitle_label = QLabel()
         self.subtitle_label.setObjectName("appSubtitle")
         title_col.addWidget(title_label)
         title_col.addWidget(self.subtitle_label)
 
-        self.status_pill = QLabel("● Nicht verbunden")
+        self.status_pill = QLabel()
         self.status_pill.setObjectName("statusPill")
         self.status_pill.setProperty("state", "idle")
         self.status_pill.setAlignment(Qt.AlignCenter)
 
-        self.settings_dialog_btn = QPushButton("Einstellungen")
+        self.settings_dialog_btn = QPushButton()
         self.settings_dialog_btn.setObjectName("secondaryOutline")
         self.settings_dialog_btn.setCursor(Qt.PointingHandCursor)
         self.settings_dialog_btn.clicked.connect(self.open_settings_requested.emit)
@@ -77,9 +79,9 @@ class SettingsPage(QWidget):
         source_layout.setSpacing(12)
 
         source_header = QHBoxLayout()
-        source_title = QLabel("1  •  QUELLE")
-        source_title.setObjectName("sectionTitle")
-        source_header.addWidget(source_title)
+        self.source_title = QLabel()
+        self.source_title.setObjectName("sectionTitle")
+        source_header.addWidget(self.source_title)
         source_header.addStretch(1)
 
         self.source_switcher_frame = QFrame()
@@ -88,14 +90,14 @@ class SettingsPage(QWidget):
         seg_layout.setContentsMargins(3, 3, 3, 3)
         seg_layout.setSpacing(3)
 
-        self.plex_tab_btn = QPushButton("Plex-Server")
+        self.plex_tab_btn = QPushButton()
         self.plex_tab_btn.setObjectName("segmentTab")
         self.plex_tab_btn.setProperty("plexDisabled", "false")
         self.plex_tab_btn.setCheckable(True)
         self.plex_tab_btn.setChecked(True)
         self.plex_tab_btn.setCursor(Qt.PointingHandCursor)
 
-        self.local_tab_btn = QPushButton("Lokaler Ordner")
+        self.local_tab_btn = QPushButton()
         self.local_tab_btn.setObjectName("segmentTab")
         self.local_tab_btn.setCheckable(True)
         self.local_tab_btn.setCursor(Qt.PointingHandCursor)
@@ -112,17 +114,17 @@ class SettingsPage(QWidget):
 
         self.source_stack = QStackedWidget()
 
-        # Tab 0: Plex-Server (kompakte Zusammenfassung; Zugangsdaten liegen im Einstellungs-Dialog)
+        # Tab 0: Plex-Server
         plex_page = QWidget()
         plex_page_layout = QHBoxLayout(plex_page)
         plex_page_layout.setContentsMargins(0, 4, 0, 4)
         plex_page_layout.setSpacing(10)
 
-        self.plex_summary_label = QLabel("Plex-Zugangsdaten in den Einstellungen hinterlegen.")
+        self.plex_summary_label = QLabel()
         self.plex_summary_label.setObjectName("metaText")
         self.plex_summary_label.setWordWrap(True)
 
-        self.connect_btn = QPushButton("Verbinden")
+        self.connect_btn = QPushButton()
         self.connect_btn.setObjectName("connectStatusBtn")
         self.connect_btn.setProperty("connState", "idle")
         self.connect_btn.setMinimumWidth(145)
@@ -142,30 +144,29 @@ class SettingsPage(QWidget):
         folder_form.setSpacing(10)
         folder_form.setLabelAlignment(Qt.AlignLeft | Qt.AlignVCenter)
 
-        folder_label = QLabel("Musik-Ordner")
-        folder_label.setObjectName("fieldLabel")
-        folder_label.setMinimumWidth(112)
+        self.folder_label = QLabel()
+        self.folder_label.setObjectName("fieldLabel")
+        self.folder_label.setMinimumWidth(118)
 
         folder_row = QHBoxLayout()
         folder_row.setSpacing(8)
         self.folder_input = QLineEdit()
         self.folder_input.setReadOnly(True)
-        self.folder_input.setPlaceholderText("Kein Ordner ausgewählt...")
 
-        self.browse_folder_btn = QPushButton("Ordner wählen…")
+        self.browse_folder_btn = QPushButton()
         self.browse_folder_btn.setObjectName("secondaryOutline")
         self.browse_folder_btn.setCursor(Qt.PointingHandCursor)
         self.browse_folder_btn.clicked.connect(self._browse_folder)
 
         folder_row.addWidget(self.folder_input, 1)
         folder_row.addWidget(self.browse_folder_btn)
-        folder_form.addRow(folder_label, folder_row)
+        folder_form.addRow(self.folder_label, folder_row)
         local_page_layout.addLayout(folder_form)
 
-        local_hint = QLabel("Unterstützt MP3, FLAC, M4A, OGG und WAV inkl. aller Unterordner.")
-        local_hint.setObjectName("hintText")
-        local_hint.setWordWrap(True)
-        local_page_layout.addWidget(local_hint)
+        self.local_hint = QLabel()
+        self.local_hint.setObjectName("hintText")
+        self.local_hint.setWordWrap(True)
+        local_page_layout.addWidget(self.local_hint)
 
         self.source_stack.addWidget(plex_page)
         self.source_stack.addWidget(local_page)
@@ -184,30 +185,29 @@ class SettingsPage(QWidget):
         quiz_layout.setSpacing(12)
 
         quiz_header = QHBoxLayout()
-        quiz_title = QLabel("2  •  QUIZ-KONFIGURATION")
-        quiz_title.setObjectName("sectionTitle")
-        self.refresh_btn = QPushButton("Listen aktualisieren")
+        self.quiz_title = QLabel()
+        self.quiz_title.setObjectName("sectionTitle")
+        self.refresh_btn = QPushButton()
         self.refresh_btn.setObjectName("secondaryOutline")
         self.refresh_btn.setEnabled(False)
         self.refresh_btn.setCursor(Qt.PointingHandCursor)
-        quiz_header.addWidget(quiz_title)
+        quiz_header.addWidget(self.quiz_title)
         quiz_header.addStretch(1)
         quiz_header.addWidget(self.refresh_btn)
         quiz_layout.addLayout(quiz_header)
 
-        # Mediathek-Zeile (im lokalen Modus / bei deaktiviertem Plex komplett ausblendbar)
+        # Mediathek-Zeile
         self.lib_row_widget = QWidget()
         lib_row_layout = QHBoxLayout(self.lib_row_widget)
         lib_row_layout.setContentsMargins(0, 0, 0, 0)
         lib_row_layout.setSpacing(10)
 
-        self.lib_label = QLabel("Musik-Mediathek")
+        self.lib_label = QLabel()
         self.lib_label.setObjectName("fieldLabel")
-        self.lib_label.setMinimumWidth(112)
+        self.lib_label.setMinimumWidth(118)
         self.library_combo = ChevronComboBox()
-        self.library_combo.setPlaceholderText("Erst mit Server verbinden...")
 
-        self.library_loading_badge = QLabel("Lädt …")
+        self.library_loading_badge = QLabel()
         self.library_loading_badge.setObjectName("loadingBadge")
         self.library_loading_badge.setVisible(False)
 
@@ -222,26 +222,22 @@ class SettingsPage(QWidget):
         client_row_layout.setContentsMargins(0, 0, 0, 0)
         client_row_layout.setSpacing(10)
 
-        client_label = QLabel("Abspielgerät")
-        client_label.setObjectName("fieldLabel")
-        client_label.setMinimumWidth(112)
+        self.client_label = QLabel()
+        self.client_label.setObjectName("fieldLabel")
+        self.client_label.setMinimumWidth(118)
         self.client_combo = ChevronComboBox()
 
-        self.client_loading_badge = QLabel("Lädt …")
+        self.client_loading_badge = QLabel()
         self.client_loading_badge.setObjectName("loadingBadge")
         self.client_loading_badge.setVisible(False)
 
-        client_row_layout.addWidget(client_label)
+        client_row_layout.addWidget(self.client_label)
         client_row_layout.addWidget(self.client_combo, 1)
         client_row_layout.addWidget(self.client_loading_badge)
         quiz_layout.addWidget(client_row_widget)
 
-        self.musicbrainz_checkbox = AccentCheckBox("Original-Jahr online prüfen (iTunes / MusicBrainz)")
+        self.musicbrainz_checkbox = AccentCheckBox()
         self.musicbrainz_checkbox.setFixedHeight(26)
-        self.musicbrainz_checkbox.setToolTip(
-            "Prüft während des Pufferns asynchron das früheste Erscheinungsjahr online "
-            "(Standard: iTunes → MusicBrainz, Reihenfolge in den Einstellungen änderbar)."
-        )
         self.musicbrainz_checkbox.toggled.connect(self.musicbrainz_toggled.emit)
         quiz_layout.addWidget(self.musicbrainz_checkbox)
 
@@ -255,12 +251,12 @@ class SettingsPage(QWidget):
         log_layout.setSpacing(8)
 
         log_header = QHBoxLayout()
-        log_title = QLabel("AKTIVITÄTSPROTOKOLL")
-        log_title.setObjectName("sectionTitle")
-        self.clear_log_btn = QPushButton("Leeren")
+        self.log_title = QLabel()
+        self.log_title.setObjectName("sectionTitle")
+        self.clear_log_btn = QPushButton()
         self.clear_log_btn.setObjectName("smallButton")
         self.clear_log_btn.setCursor(Qt.PointingHandCursor)
-        log_header.addWidget(log_title)
+        log_header.addWidget(self.log_title)
         log_header.addStretch(1)
         log_header.addWidget(self.clear_log_btn)
         log_layout.addLayout(log_header)
@@ -276,7 +272,7 @@ class SettingsPage(QWidget):
         layout.addWidget(log_card, 1)
 
         # Haupt-CTA
-        self.start_btn = QPushButton("QUIZ STARTEN")
+        self.start_btn = QPushButton()
         self.start_btn.setObjectName("primaryGold")
         self.start_btn.setEnabled(False)
         self.start_btn.setFixedHeight(52)
@@ -284,9 +280,53 @@ class SettingsPage(QWidget):
         self.start_btn.clicked.connect(self.start_quiz.emit)
         layout.addWidget(self.start_btn)
 
+    def retranslate_ui(self):
+        """Aktualisiert alle sichtbaren Texte der Startseite sofort in der aktiven Sprache."""
+        self.subtitle_label.setText(
+            t("app.subtitle") if self._plex_enabled else t("app.subtitle_local")
+        )
+        self.settings_dialog_btn.setText(t("settings.open_btn"))
+        self.source_title.setText(t("settings.section.source"))
+        self.plex_tab_btn.setText(t("settings.tab.plex"))
+        self.local_tab_btn.setText(t("settings.tab.local"))
+        self.plex_tab_btn.setToolTip(
+            "" if self._plex_enabled else t("settings.tab.plex_disabled_tip")
+        )
+
+        self.folder_label.setText(t("settings.local.folder_label"))
+        self.folder_input.setPlaceholderText(t("settings.local.folder_placeholder"))
+        self.browse_folder_btn.setText(t("settings.local.browse_btn"))
+        self.local_hint.setText(t("settings.local.hint"))
+
+        self.quiz_title.setText(t("settings.section.quiz"))
+        self.lib_label.setText(t("settings.library_label"))
+        self.client_label.setText(t("settings.client_label"))
+        self.library_loading_badge.setText(t("common.loading_badge"))
+        self.client_loading_badge.setText(t("common.loading_badge"))
+
+        if self._libraries_loading:
+            self.library_combo.setPlaceholderText(t("settings.library_placeholder_loading"))
+        elif self.library_combo.count() == 0:
+            self.library_combo.setPlaceholderText(t("settings.library_placeholder_idle"))
+        else:
+            self.library_combo.setPlaceholderText(t("settings.library_placeholder_empty"))
+
+        if self._clients_loading:
+            self.client_combo.setPlaceholderText(t("settings.client_placeholder_loading"))
+        else:
+            self.client_combo.setPlaceholderText(t("settings.client_placeholder_empty"))
+
+        self._update_refresh_button_label()
+        self.musicbrainz_checkbox.setText(t("settings.online_check"))
+        self.musicbrainz_checkbox.setToolTip(t("settings.online_check_tip"))
+
+        self.log_title.setText(t("settings.section.log"))
+        self.clear_log_btn.setText(t("settings.clear_log"))
+        self.start_btn.setText(t("settings.start_btn"))
+        self.set_plex_button_state(self._plex_btn_state)
+
     def _on_tab_selected(self, mode: str):
         if not self._plex_enabled and mode == "plex":
-            # Ausgegrauter Klick auf 'Plex-Server' öffnet direkt die Einstellungen
             self.local_tab_btn.setChecked(True)
             self.plex_tab_btn.setChecked(False)
             self.open_settings_requested.emit()
@@ -299,14 +339,14 @@ class SettingsPage(QWidget):
         self.source_switcher_frame.setVisible(True)
         set_widget_property(self.plex_tab_btn, "plexDisabled", "false" if enabled else "true")
         if not enabled:
-            self.plex_tab_btn.setToolTip("Plex ist deaktiviert – klicken, um Einstellungen zu öffnen")
-            self.subtitle_label.setText("Lokales Musik-Quiz")
+            self.plex_tab_btn.setToolTip(t("settings.tab.plex_disabled_tip"))
+            self.subtitle_label.setText(t("app.subtitle_local"))
             self.set_libraries_loading(False)
             self.set_clients_loading(False)
             self.set_source_mode("local", emit_signal=False)
         else:
             self.plex_tab_btn.setToolTip("")
-            self.subtitle_label.setText("Musik-Quiz für Plex & lokale Ordner")
+            self.subtitle_label.setText(t("app.subtitle"))
             self._sync_mode_visibility()
 
     def _sync_mode_visibility(self):
@@ -343,9 +383,9 @@ class SettingsPage(QWidget):
         self.library_loading_badge.setVisible(loading and self._plex_enabled)
         if loading:
             self.library_combo.setEnabled(False)
-            self.library_combo.setPlaceholderText("Lade Mediatheken …")
+            self.library_combo.setPlaceholderText(t("settings.library_placeholder_loading"))
         else:
-            self.library_combo.setPlaceholderText("Keine Mediathek geladen")
+            self.library_combo.setPlaceholderText(t("settings.library_placeholder_empty"))
             self._sync_mode_visibility()
         self._update_refresh_button_label()
 
@@ -354,22 +394,22 @@ class SettingsPage(QWidget):
         self.client_loading_badge.setVisible(loading and self._plex_enabled)
         if loading:
             self.client_combo.setEnabled(False)
-            self.client_combo.setPlaceholderText("Lade Abspielgeräte …")
+            self.client_combo.setPlaceholderText(t("settings.client_placeholder_loading"))
         else:
-            self.client_combo.setPlaceholderText("Abspielgerät wählen …")
+            self.client_combo.setPlaceholderText(t("settings.client_placeholder_empty"))
             self._sync_mode_visibility()
         self._update_refresh_button_label()
 
     def _update_refresh_button_label(self):
         if self._libraries_loading or self._clients_loading:
-            self.refresh_btn.setText("Lädt …")
+            self.refresh_btn.setText(t("settings.refresh_btn_loading"))
             self.refresh_btn.setEnabled(False)
         else:
-            self.refresh_btn.setText("Listen aktualisieren")
+            self.refresh_btn.setText(t("settings.refresh_btn"))
 
     def _browse_folder(self):
         start_dir = self.folder_input.text().strip()
-        folder = QFileDialog.getExistingDirectory(self, "Musik-Ordner auswählen", start_dir)
+        folder = QFileDialog.getExistingDirectory(self, t("settings.local.dialog_title"), start_dir)
         if folder:
             self.folder_input.setText(folder)
             self.local_folder_changed.emit(folder)
@@ -385,16 +425,16 @@ class SettingsPage(QWidget):
         set_widget_property(self.connect_btn, "connState", state)
         if state == "connecting":
             self.connect_btn.setEnabled(False)
-            self.connect_btn.setText("Verbinde …")
+            self.connect_btn.setText(t("settings.connect.connecting"))
         elif state == "connected":
             self.connect_btn.setEnabled(True)
-            self.connect_btn.setText("Verbunden")
+            self.connect_btn.setText(t("settings.connect.connected"))
         elif state == "error":
             self.connect_btn.setEnabled(True)
-            self.connect_btn.setText("Einstellungen prüfen")
+            self.connect_btn.setText(t("settings.connect.error"))
         else:
             self.connect_btn.setEnabled(True)
-            self.connect_btn.setText("Verbinden")
+            self.connect_btn.setText(t("settings.connect.idle"))
 
     def set_connection_state(self, state: str, text: str):
         self.status_pill.setText(f"● {text}")

@@ -8,5 +8,6 @@
   "plex_enabled": true,
   "plex_server_id": "",
   "plex_server_name": "",
-  "year_lookup_order": "itunes_first"
+  "year_lookup_order": "itunes_first",
+  "language": ""
 }

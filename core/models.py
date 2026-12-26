@@ -2,6 +2,8 @@ import re
 from dataclasses import dataclass
 from typing import Any, Optional
 
+from core.i18n import t
+
 _PLACEHOLDER_ARTISTS = {
     "",
     "various artists",
@@ -133,10 +135,10 @@ class TrackInfo:
 
     @property
     def display_artist(self) -> str:
-        """Liefert den bevorzugten Interpreten (MusicBrainz vor Tag)."""
+        """Liefert den bevorzugten Interpreten (MusicBrainz/iTunes vor Tag)."""
         if self.original_artist:
             return self.original_artist
-        return self.artist or "Unbekannt"
+        return self.artist or t("common.unknown")
 
     @property
     def display_album(self) -> str:
@@ -170,10 +172,10 @@ class PlexServerInfo:
     @property
     def label(self) -> str:
         if self.owned:
-            return f"{self.name} (Eigener Server)"
+            return t("server.owned", name=self.name)
         if self.owner:
-            return f"{self.name} (Freigegeben von {self.owner})"
-        return f"{self.name} (Freigegeben)"
+            return t("server.shared_by", name=self.name, owner=self.owner)
+        return t("server.shared", name=self.name)
 
 
 @dataclass
@@ -189,8 +191,15 @@ class PlayerDevice:
     @property
     def label(self) -> str:
         if self.is_local_pc:
-            return "Dieser PC (Lokal)"
-        return f"{self.name} ({self.device_type})"
+            return t("device.this_pc")
+        type_key = {
+            "Lokal": "device.type.local",
+            "Local": "device.type.local",
+            "Remote": "device.type.remote",
+            "Sonos": "device.type.sonos",
+        }.get(self.device_type)
+        dev_type = t(type_key) if type_key else self.device_type
+        return f"{self.name} ({dev_type})"
 
 
 LOCAL_PC_DEVICE = PlayerDevice(

@@ -1,6 +1,7 @@
 from PySide6.QtCore import QObject, QUrl, Signal
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 
+from core.i18n import t
 from core.models import TrackInfo
 
 
@@ -36,7 +37,7 @@ class QtLocalAudioPlayer(QObject):
         elif track.stream_url:
             url = QUrl(track.stream_url)
         else:
-            self.playback_error.emit("Keine abspielbare Quelle (Stream-URL/Dateipfad) vorhanden.")
+            self.playback_error.emit(t("error.no_playable_source"))
             return False
 
         self.player.setSource(url)

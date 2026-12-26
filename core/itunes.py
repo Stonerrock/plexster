@@ -6,6 +6,7 @@ from typing import Callable, Deque, Dict, Optional, Tuple
 
 import requests
 
+from core.i18n import t
 from core.models import is_placeholder_artist
 from core.musicbrainz import (
     MusicBrainzMatch,
@@ -129,13 +130,13 @@ class ITunesClient:
             if now < _ITUNES_COOLDOWN_UNTIL:
                 if log_cb:
                     remaining = max(1, int(_ITUNES_COOLDOWN_UNTIL - now))
-                    log_cb(f"iTunes pausiert (noch ~{remaining}s) – nutze Tag-Daten.")
+                    log_cb(t("log.itunes_paused", seconds=remaining))
                 return None
 
             _prune_window(now, self.WINDOW_SECONDS)
             if len(_ITUNES_REQUEST_TIMESTAMPS) >= self.MAX_REQUESTS_PER_WINDOW:
                 if log_cb:
-                    log_cb("iTunes-Limit erreicht (20/Min.) – nutze Tag-Daten.")
+                    log_cb(t("log.itunes_limit"))
                 return None
 
             elapsed = now - _ITUNES_LAST_REQUEST_END_TS
@@ -152,13 +153,13 @@ class ITunesClient:
             if now < _ITUNES_COOLDOWN_UNTIL:
                 if log_cb:
                     remaining = max(1, int(_ITUNES_COOLDOWN_UNTIL - now))
-                    log_cb(f"iTunes pausiert (noch ~{remaining}s) – nutze Tag-Daten.")
+                    log_cb(t("log.itunes_paused", seconds=remaining))
                 return None
 
             _prune_window(now, self.WINDOW_SECONDS)
             if len(_ITUNES_REQUEST_TIMESTAMPS) >= self.MAX_REQUESTS_PER_WINDOW:
                 if log_cb:
-                    log_cb("iTunes-Limit erreicht (20/Min.) – nutze Tag-Daten.")
+                    log_cb(t("log.itunes_limit"))
                 return None
 
             _ITUNES_REQUEST_TIMESTAMPS.append(now)
@@ -171,7 +172,7 @@ class ITunesClient:
                 )
             except requests.RequestException as e:
                 if log_cb:
-                    log_cb(f"iTunes nicht erreichbar ({e.__class__.__name__}) – nutze Tag-Daten.")
+                    log_cb(t("log.itunes_unreachable", error=e.__class__.__name__))
                 return None
             finally:
                 _ITUNES_LAST_REQUEST_END_TS = time.monotonic()
@@ -181,20 +182,17 @@ class ITunesClient:
                 cooldown = _parse_retry_after(retry_after, default_seconds=self.RATE_LIMIT_COOLDOWN_SECONDS)
                 _ITUNES_COOLDOWN_UNTIL = time.monotonic() + cooldown
                 if log_cb:
-                    log_cb(
-                        f"iTunes Rate-Limit/Überlastung (HTTP {response.status_code}) "
-                        f"– kurze Pause ({int(cooldown)}s), nutze Tag-Daten."
-                    )
+                    log_cb(t("log.itunes_cooldown", status=response.status_code, cooldown=int(cooldown)))
                 return None
             if response.status_code != 200:
                 if log_cb:
-                    log_cb(f"iTunes Hinweis: HTTP {response.status_code} – nutze Tag-Daten.")
+                    log_cb(t("log.itunes_http", status=response.status_code))
                 return None
             try:
                 data = response.json()
             except ValueError:
                 if log_cb:
-                    log_cb("iTunes Hinweis: Ungültige Antwort – nutze Tag-Daten.")
+                    log_cb(t("log.itunes_invalid_json"))
                 return None
             return data.get("results") or []
 

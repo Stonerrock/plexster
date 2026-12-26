@@ -5,6 +5,7 @@ from typing import List, Optional, Tuple
 
 from mutagen import File as MutagenFile
 
+from core.i18n import t
 from core.models import MusicLibrary, TrackInfo, is_placeholder_album, is_sampler_track
 from providers.base import MusicProvider
 
@@ -47,10 +48,10 @@ def _fallback_from_filename(file_path: str) -> Tuple[str, str]:
     stem = _TRACK_PREFIX_RE.sub("", stem).strip()
     if " - " in stem:
         artist_part, title_part = stem.split(" - ", 1)
-        artist = artist_part.strip() or "Unbekannt"
+        artist = artist_part.strip() or t("common.unknown")
         title = title_part.strip() or stem
         return artist, title
-    return "Unbekannt", stem or os.path.basename(file_path)
+    return t("common.unknown"), stem or os.path.basename(file_path)
 
 
 def _read_audio_tags(file_path: str) -> Tuple[str, str, str, str, Optional[int], bool]:
@@ -131,7 +132,7 @@ class LocalFolderProvider(MusicProvider):
     def scan_tracks(self, library: MusicLibrary) -> List[TrackInfo]:
         root_dir = library.id
         if not root_dir or not os.path.isdir(root_dir):
-            raise FileNotFoundError(f"Ordner nicht gefunden: {root_dir}")
+            raise FileNotFoundError(t("error.folder_not_found", path=root_dir))
 
         tracks: List[TrackInfo] = []
         for dirpath, _dirnames, filenames in os.walk(root_dir):
@@ -159,5 +160,5 @@ class LocalFolderProvider(MusicProvider):
 
     def prepare_track(self, track: TrackInfo) -> TrackInfo:
         if not track.file_path or not os.path.isfile(track.file_path):
-            raise FileNotFoundError(f"Audiodatei nicht gefunden: {track.file_path}")
+            raise FileNotFoundError(t("error.audio_not_found", path=track.file_path))
         return track

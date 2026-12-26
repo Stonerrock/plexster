@@ -4,5 +4,6 @@
   "queue_size": 3,
   "source_mode": "plex",
   "local_folder": "",
-  "musicbrainz_enabled": false
+  "musicbrainz_enabled": false,
+  "plex_enabled": true
 }

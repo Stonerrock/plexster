@@ -3,11 +3,51 @@ from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import QCheckBox, QComboBox, QWidget
 
 APP_STYLESHEET = """
-QMainWindow, QWidget#root {
+QMainWindow, QDialog#settingsDialog, QWidget#root {
     background-color: #121417;
     color: #F3F4F6;
     font-family: "Segoe UI", "Inter", system-ui, sans-serif;
     font-size: 13px;
+}
+
+QLabel#loadingBadge {
+    background-color: #2A2213;
+    border: 1px solid #6B4E16;
+    border-radius: 8px;
+    padding: 3px 9px;
+    color: #F59E0B;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+QPushButton#pauseButton {
+    background-color: #252A34;
+    border: 1px solid #3B4252;
+    border-radius: 10px;
+    color: #F3F4F6;
+    font-size: 15px;
+    font-weight: 700;
+}
+
+QPushButton#pauseButton:hover:enabled {
+    background-color: #2F3643;
+    border-color: #E5A00D;
+}
+
+QPushButton#pauseButton:pressed:enabled {
+    background-color: #20242D;
+}
+
+QPushButton#pauseButton[paused="true"]:enabled {
+    background-color: #2A2213;
+    border: 1px solid #E5A00D;
+    color: #E5A00D;
+}
+
+QPushButton#pauseButton:disabled {
+    background-color: #232730;
+    border: 1px solid #252932;
+    color: #565D6A;
 }
 
 QWidget {

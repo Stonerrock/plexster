@@ -13,8 +13,12 @@
   - **`Dieser PC (Lokal)`** ist immer als erstes Abspielgerät verfügbar und spielt sowohl lokale Dateien als auch Plex-Streams direkt über `PySide6.QtMultimedia` in der App ab.
   - Zusätzlich werden **Sonos-Lautsprecher**, **Remote-Plex-Player** und **lokale Plex-Clients** dedupliziert erkannt.
 - **Optionaler Originaljahr-Check (MusicBrainz):**
-  - Aktiviert in den Einstellungen prüft Plexster während des Pufferns asynchron über die kostenlose MusicBrainz API (max. 1 Anfrage/Sek., sauberer `User-Agent`, Caching & Offline-Fallback) das früheste Erstveröffentlichungsjahr.
+  - Der optionale Online-Abgleich des Erscheinungsjahres (sowie fehlender Band-/Album-Infos bei Samplern) erfolgt über die kostenlose **MusicBrainz API** ([https://musicbrainz.org](https://musicbrainz.org)).
+  - Plexster hält die API-Richtlinien ein: eindeutiger `User-Agent` (`Plexster/1.0 (https://github.com/Stonerrock/plexster)`), prozessweites Rate-Limit (max. 1 Anfrage/Sek.), Cooldown bei `HTTP 429`/`503`, Caching und Offline-Fallback.
   - Bei der Auflösung wird dezent angezeigt, ob das Jahr aus den Metadaten oder von MusicBrainz stammt (inkl. Vergleich zum Tag-Jahr, falls abweichend).
+- **Wiedergabe-Steuerung:** Enthält **Nächster Song**, **Pause / Fortsetzen** (lokal via `QMediaPlayer` und auf externen Plex-Clients mit `mtype="music"`) und **Auflösen**.
+- **Aufgeräumte Einstellungen:** Plex-Zugangsdaten (Server-URL, Plex-Token, Verbindungstest) liegen sauber in einem eigenen **Einstellungen**-Dialog; Plex lässt sich dort auch vollständig deaktivieren, sodass direkt nur der Modus *Lokaler Ordner* angezeigt wird.
+- **Lade-Status:** Beim Abrufen der Plex-Mediatheken und Abspielgeräte zeigen die Dropdowns klar `Lade Mediatheken …` / `Lade Abspielgeräte …` samt Lade-Badge an.
 - **Zufallswiedergabe ohne direkte Wiederholungen:** Mischt die gewählte Quelle und spielt Songs erst erneut, wenn alle Titel einmal durch sind.
 - **Automatischer Song-Puffer:** Lädt kommende Titel im Hintergrund vor, sodass der nächste Song verzögerungsfrei startet.
 - **Modernes Dark-Mode-UI:** Übersichtliche Oberfläche im Plex-Farbschema mit Quellen-Umschalter, Verbindungsstatus-Pill, Token-Toggle, Rundenzähler, Puffer-Badge und Live-Aktivitätsprotokoll.
@@ -38,8 +42,9 @@ plexster/
 │   └── local_provider.py    # Lokaler Ordner-Scan via mutagen
 └── ui/                      # PySide6-Desktop-Oberfläche
     ├── main_window.py       # Hauptfenster (verbindet UI, Player & QuizEngine)
-    ├── settings_page.py     # Quellen-Tabs, Konfiguration & Protokoll
-    ├── game_page.py         # Quiz-Ansicht mit Hero-Karte & Jahresquelle
+    ├── settings_page.py     # Startbildschirm (Quelle, Quiz-Optionen, Lade-Status & Protokoll)
+    ├── settings_dialog.py   # Einstellungs-Dialog für Plex-Aktivierung & Zugangsdaten
+    ├── game_page.py         # Quiz-Ansicht mit Pause/Fortsetzen, Hero-Karte & Jahresquelle
     ├── local_player.py      # Lokale Audio-Wiedergabe via QMediaPlayer
     └── theme.py             # Dark-Mode-QSS, Icons & Custom-Widgets
 ```
@@ -91,7 +96,7 @@ plexster/
    cp config.example.json config.json
    ```
 
-2. Passe `config.json` bei Bedarf an (oder nutze einfach direkt die Oberfläche):
+2. Passe `config.json` bei Bedarf an (oder nutze den Button **„Einstellungen“** direkt in der App):
    ```json
    {
      "url": "http://localhost:32400",
@@ -99,7 +104,8 @@ plexster/
      "queue_size": 3,
      "source_mode": "plex",
      "local_folder": "",
-     "musicbrainz_enabled": false
+     "musicbrainz_enabled": false,
+     "plex_enabled": true
    }
    ```
    - `url`: Adresse deines Plex Media Servers inklusive Port (Standard: `32400`).
@@ -108,6 +114,7 @@ plexster/
    - `source_mode` *(optional)*: `"plex"` oder `"local"`.
    - `local_folder` *(optional)*: Zuletzt gewählter lokaler Musik-Ordner.
    - `musicbrainz_enabled` *(optional)*: `true`, um das Original-Erscheinungsjahr automatisch bei MusicBrainz zu prüfen.
+   - `plex_enabled` *(optional)*: `false`, um Plex vollständig auszublenden und nur lokale Ordner zu nutzen.
 
 > **Wo finde ich mein Plex-Token?**  
 > Öffne die Plex-Web-App im Browser, wähle ein beliebiges Medium → **⋮ → Medieninfos anzeigen → XML anzeigen** und kopiere den Wert hinter `X-Plex-Token=` aus der URL.
@@ -123,11 +130,18 @@ plexster/
 python plexster.py
 ```
 
-1. **Quelle wählen:** Oben zwischen **„Plex-Server“** und **„Lokaler Ordner“** wechseln.
-   - *Plex-Server:* URL & Token prüfen, **„Mit Server verbinden“** klicken, Mediathek und Abspielgerät (z. B. **„Dieser PC (Lokal)“**, Sonos oder Plex-Client) auswählen.
+1. **Plex konfigurieren (optional):** Klicke oben rechts auf **„Einstellungen“**, um Plex zu aktivieren/deaktivieren sowie Server-URL und `X-Plex-Token` zu hinterlegen und zu testen.
+2. **Quelle wählen:** Zwischen **„Plex-Server“** und **„Lokaler Ordner“** wechseln (wenn Plex deaktiviert ist, erscheint direkt nur der lokale Modus).
+   - *Plex-Server:* Mediathek und Abspielgerät (z. B. **„Dieser PC (Lokal)“**, Sonos oder Plex-Client) auswählen.
    - *Lokaler Ordner:* Ordner über **„Ordner wählen…“** festlegen – als Ausgabe wird automatisch **„Dieser PC (Lokal)“** verwendet.
-2. **Optional:** Checkbox **„Original-Jahr online prüfen (MusicBrainz)“** aktivieren.
-3. **Quiz starten:** Klicke auf **„QUIZ STARTEN“**, spiele Songs mit **„Nächster Song“** ab und decke mit **„Auflösen“** Jahr (inkl. Quelle), Titel, Interpret und Album auf.
+3. **Optional:** Checkbox **„Original-Jahr online prüfen (MusicBrainz)“** aktivieren.
+4. **Quiz starten:** Klicke auf **„QUIZ STARTEN“**, steuere Songs mit **„Nächster Song“** / **„Pause“** / **„Fortsetzen“** und decke mit **„Auflösen“** Jahr (inkl. Quelle), **Band**, **Album** und **Track** auf.
+
+---
+
+## Hinweis zur MusicBrainz API
+
+Der optionale Online-Abgleich des Original-Erscheinungsjahres (und fehlender Band-/Album-Infos bei Samplern) nutzt die kostenlose Web-API von **[MusicBrainz](https://musicbrainz.org)**. Plexster beachtet dabei die offiziellen API-Richtlinien (eindeutiger `User-Agent`, maximal 1 Anfrage pro Sekunde sowie automatischer Cooldown bei `HTTP 429`/`503`). Ohne Internetverbindung greift Plexster automatisch auf die vorhandenen Metadaten zurück.
 
 ---
 

@@ -16,7 +16,7 @@ from ui.theme import set_widget_property
 
 
 class GamePage(QWidget):
-    """Spieloberfläche mit Status-Badges, Hero-Karte und Quellenangabe fürs Jahr."""
+    """Spieloberfläche mit Pause/Fortsetzen, Status-Badges und einheitlicher Auflösungs-Optik."""
 
     back_to_settings = Signal()
 
@@ -85,15 +85,22 @@ class GamePage(QWidget):
 
         layout.addWidget(self.result_frame, 1)
 
-        # Steuerungs-Buttons
+        # Steuerungs-Buttons: Nächster Song | Pause/Fortsetzen | Auflösen
         btn_layout = QHBoxLayout()
-        btn_layout.setSpacing(14)
+        btn_layout.setSpacing(12)
 
         self.next_song_btn = QPushButton("Nächster Song")
         self.next_song_btn.setObjectName("actionBlue")
         self.next_song_btn.setFixedHeight(56)
         self.next_song_btn.setEnabled(False)
         self.next_song_btn.setCursor(Qt.PointingHandCursor)
+
+        self.pause_btn = QPushButton("Pause")
+        self.pause_btn.setObjectName("pauseButton")
+        self.pause_btn.setProperty("paused", "false")
+        self.pause_btn.setFixedHeight(56)
+        self.pause_btn.setEnabled(False)
+        self.pause_btn.setCursor(Qt.PointingHandCursor)
 
         self.reveal_btn = QPushButton("Auflösen")
         self.reveal_btn.setObjectName("primaryGold")
@@ -102,6 +109,7 @@ class GamePage(QWidget):
         self.reveal_btn.setCursor(Qt.PointingHandCursor)
 
         btn_layout.addWidget(self.next_song_btn, 1)
+        btn_layout.addWidget(self.pause_btn, 1)
         btn_layout.addWidget(self.reveal_btn, 1)
         layout.addLayout(btn_layout)
 
@@ -111,6 +119,10 @@ class GamePage(QWidget):
         self.settings_btn.setCursor(Qt.PointingHandCursor)
         self.settings_btn.clicked.connect(self.back_to_settings.emit)
         layout.addWidget(self.settings_btn, alignment=Qt.AlignCenter)
+
+    def set_paused(self, paused: bool):
+        self.pause_btn.setText("Fortsetzen" if paused else "Pause")
+        set_widget_property(self.pause_btn, "paused", "true" if paused else "false")
 
     def set_revealed(self, revealed: bool):
         set_widget_property(self.result_frame, "revealed", "true" if revealed else "false")
@@ -163,24 +175,31 @@ class GamePage(QWidget):
             source_text += "  •  Sampler-Infos via MusicBrainz"
             source_color = "#22C55E"
 
+        cell_style = (
+            "font-family:'Segoe UI','Inter',sans-serif; "
+            "font-size:17px; font-weight:700; color:#F3F4F6; "
+            "vertical-align:top;"
+        )
+        label_style = cell_style + " padding-right:12px; white-space:nowrap;"
+
         self.result_label.setText(
             "<div style='text-align:center;'>"
             f"<div style='font-size:40px; font-weight:800; color:#E5A00D; letter-spacing:1px;'>"
             f"{safe_year}</div>"
             f"<div style='margin-top:4px; font-size:11px; color:{source_color}; font-weight:600;'>"
             f"{html.escape(source_text)}</div>"
-            "<table align='center' cellspacing='0' cellpadding='5' style='margin-top:20px; text-align:left;'>"
+            "<table align='center' cellspacing='0' cellpadding='6' style='margin-top:20px; text-align:left;'>"
             "<tr>"
-            "<td style='color:#9CA3AF; font-size:13px; font-weight:600; padding-right:12px;'>Band:</td>"
-            f"<td style='color:#F3F4F6; font-size:17px; font-weight:700;'>{safe_artist}</td>"
+            f"<td style=\"{label_style}\">Band:</td>"
+            f"<td style=\"{cell_style}\">{safe_artist}</td>"
             "</tr>"
             "<tr>"
-            "<td style='color:#9CA3AF; font-size:13px; font-weight:600; padding-right:12px;'>Album:</td>"
-            f"<td style='color:#D1D5DB; font-size:15px; font-weight:500;'>{safe_album}</td>"
+            f"<td style=\"{label_style}\">Album:</td>"
+            f"<td style=\"{cell_style}\">{safe_album}</td>"
             "</tr>"
             "<tr>"
-            "<td style='color:#9CA3AF; font-size:13px; font-weight:600; padding-right:12px;'>Track:</td>"
-            f"<td style='color:#F3F4F6; font-size:16px; font-weight:600;'>{safe_title}</td>"
+            f"<td style=\"{label_style}\">Track:</td>"
+            f"<td style=\"{cell_style}\">{safe_title}</td>"
             "</tr>"
             "</table>"
             "</div>"

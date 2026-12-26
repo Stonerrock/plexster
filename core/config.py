@@ -39,6 +39,7 @@ class AppConfig:
     source_mode: str = "plex"  # "plex" | "local"
     local_folder: str = ""
     musicbrainz_enabled: bool = False
+    plex_enabled: bool = True
 
 
 def load_config(path: Optional[str] = None) -> Tuple[AppConfig, Optional[str]]:
@@ -69,12 +70,17 @@ def load_config(path: Optional[str] = None) -> Tuple[AppConfig, Optional[str]]:
     if source_mode not in ("plex", "local"):
         source_mode = "plex"
 
+    plex_enabled = bool(raw.get("plex_enabled", True))
+    if not plex_enabled:
+        source_mode = "local"
+
     cfg.url = url
     cfg.token = token
     cfg.queue_size = clamp_queue_size(raw.get("queue_size", DEFAULT_QUEUE_SIZE))
     cfg.source_mode = source_mode
     cfg.local_folder = str(raw.get("local_folder", "")).strip()
     cfg.musicbrainz_enabled = bool(raw.get("musicbrainz_enabled", False))
+    cfg.plex_enabled = plex_enabled
     return cfg, error
 
 
@@ -88,6 +94,7 @@ def save_config(cfg: AppConfig, path: Optional[str] = None) -> Optional[str]:
         "source_mode": cfg.source_mode if cfg.source_mode in ("plex", "local") else "plex",
         "local_folder": cfg.local_folder.strip(),
         "musicbrainz_enabled": bool(cfg.musicbrainz_enabled),
+        "plex_enabled": bool(cfg.plex_enabled),
     }
     try:
         with open(target_path, "w", encoding="utf-8") as f:

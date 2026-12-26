@@ -17,6 +17,11 @@ class QtLocalAudioPlayer(QObject):
         self.player = QMediaPlayer(self)
         self.player.setAudioOutput(self.audio_output)
         self.player.errorOccurred.connect(self._on_error)
+        self._paused = False
+
+    @property
+    def is_paused(self) -> bool:
+        return self._paused
 
     def _on_error(self, _error, error_string: str):
         if error_string:
@@ -36,10 +41,22 @@ class QtLocalAudioPlayer(QObject):
 
         self.player.setSource(url)
         self.player.play()
+        self._paused = False
         self.playback_started.emit()
         return True
 
+    def pause(self) -> None:
+        """Pausiert die laufende lokale Wiedergabe."""
+        self.player.pause()
+        self._paused = True
+
+    def resume(self) -> None:
+        """Setzt die pausierte lokale Wiedergabe fort."""
+        self.player.play()
+        self._paused = False
+
     def stop(self) -> None:
         """Stoppt die Wiedergabe und gibt Dateihandles sauber frei."""
+        self._paused = False
         self.player.stop()
         self.player.setSource(QUrl())

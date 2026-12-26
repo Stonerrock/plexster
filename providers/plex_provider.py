@@ -194,3 +194,15 @@ class PlexProvider(MusicProvider):
         if device.raw_obj is None or track.raw_obj is None:
             raise RuntimeError("Ungültiges Abspielgerät oder Track-Objekt.")
         device.raw_obj.playMedia(track.raw_obj)
+
+    @staticmethod
+    def pause_on_client(device: PlayerDevice) -> None:
+        if device.raw_obj is None:
+            raise RuntimeError("Ungültiges Abspielgerät.")
+        device.raw_obj.pause(mtype="music")
+
+    @staticmethod
+    def resume_on_client(device: PlayerDevice) -> None:
+        if device.raw_obj is None:
+            raise RuntimeError("Ungültiges Abspielgerät.")
+        device.raw_obj.play(mtype="music")

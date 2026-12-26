@@ -12,10 +12,10 @@
 - **Direkte PC-Wiedergabe & Plex-Clients:**
   - **`Dieser PC (Lokal)`** ist immer als erstes Abspielgerät verfügbar und spielt sowohl lokale Dateien als auch Plex-Streams direkt über `PySide6.QtMultimedia` in der App ab.
   - Zusätzlich werden **Sonos-Lautsprecher**, **Remote-Plex-Player** und **lokale Plex-Clients** dedupliziert erkannt.
-- **Optionaler Originaljahr-Check (MusicBrainz):**
-  - Der optionale Online-Abgleich des Erscheinungsjahres (sowie fehlender Band-/Album-Infos bei Samplern) erfolgt über die kostenlose **MusicBrainz API** ([https://musicbrainz.org](https://musicbrainz.org)).
-  - Plexster hält die API-Richtlinien ein: eindeutiger `User-Agent` (`Plexster/1.0 (https://github.com/Stonerrock/plexster)`), prozessweites Rate-Limit (max. 1 Anfrage/Sek.), Cooldown bei `HTTP 429`/`503`, Caching und Offline-Fallback.
-  - Bei der Auflösung wird dezent angezeigt, ob das Jahr aus den Metadaten oder von MusicBrainz stammt (inkl. Vergleich zum Tag-Jahr, falls abweichend).
+- **Optionaler Originaljahr-Check (MusicBrainz / iTunes):**
+  - Der optionale Online-Abgleich des Erscheinungsjahres (sowie fehlender Band-/Album-Infos bei Samplern) erfolgt über die kostenlose **MusicBrainz API** ([https://musicbrainz.org](https://musicbrainz.org)) mit automatischem Fallback auf die kostenlose **Apple iTunes Search API**.
+  - Plexster hält die API-Richtlinien ein: eindeutiger `User-Agent` (`Plexster/1.0 (https://github.com/Stonerrock/plexster)`), prozessweite Rate-Limits (MusicBrainz mind. 1,5 Sek. Abstand, iTunes mind. 3,1 Sek. Abstand), Cooldown bei `HTTP 429`/`503`, reines In-Memory-Caching (keine API-Daten im Repo) und Offline-Fallback auf lokale Metadaten.
+  - Bei der Auflösung wird klar angezeigt, ob das Jahr über MusicBrainz, über iTunes oder aus den Metadaten stammt.
 - **Wiedergabe-Steuerung:** Enthält **Nächster Song**, **Pause / Fortsetzen** (lokal via `QMediaPlayer` und auf externen Plex-Clients mit `mtype="music"`) und **Auflösen**.
 - **Aufgeräumte Einstellungen:** Plex-Zugangsdaten (Server-URL, Plex-Token, Verbindungstest) liegen sauber in einem eigenen **Einstellungen**-Dialog; Plex lässt sich dort auch vollständig deaktivieren, sodass direkt nur der Modus *Lokaler Ordner* angezeigt wird.
 - **Lade-Status:** Beim Abrufen der Plex-Mediatheken und Abspielgeräte zeigen die Dropdowns klar `Lade Mediatheken …` / `Lade Abspielgeräte …` samt Lade-Badge an.
@@ -34,7 +34,9 @@ plexster/
 ├── core/                    # GUI-unabhängige Kernlogik (wiederverwendbar z. B. für Mobile)
 │   ├── config.py            # Laden/Speichern von config.json + Env-Fallback
 │   ├── models.py            # TrackInfo, MusicLibrary, PlayerDevice
-│   ├── musicbrainz.py       # Asynchroner Originaljahr-Lookup inkl. Rate-Limit & Cache
+│   ├── musicbrainz.py       # MusicBrainz-Lookup inkl. Rate-Limit & Cooldown
+│   ├── itunes.py            # Apple iTunes Search API Fallback inkl. Rate-Limit
+│   ├── metadata_enricher.py # Orchestriert MusicBrainz -> iTunes -> Tag-Fallback
 │   └── quiz_engine.py       # Shuffle ohne Wiederholungen, Pufferung & Thread-Steuerung
 ├── providers/               # GUI-unabhängige Musikquellen
 │   ├── base.py              # Abstrakte MusicProvider-Schnittstelle
@@ -134,14 +136,14 @@ python plexster.py
 2. **Quelle wählen:** Zwischen **„Plex-Server“** und **„Lokaler Ordner“** wechseln (wenn Plex deaktiviert ist, erscheint direkt nur der lokale Modus).
    - *Plex-Server:* Mediathek und Abspielgerät (z. B. **„Dieser PC (Lokal)“**, Sonos oder Plex-Client) auswählen.
    - *Lokaler Ordner:* Ordner über **„Ordner wählen…“** festlegen – als Ausgabe wird automatisch **„Dieser PC (Lokal)“** verwendet.
-3. **Optional:** Checkbox **„Original-Jahr online prüfen (MusicBrainz)“** aktivieren.
+3. **Optional:** Checkbox **„Original-Jahr online prüfen (MusicBrainz / iTunes)“** aktivieren.
 4. **Quiz starten:** Klicke auf **„QUIZ STARTEN“**, steuere Songs mit **„Nächster Song“** / **„Pause“** / **„Fortsetzen“** und decke mit **„Auflösen“** Jahr (inkl. Quelle), **Band**, **Album** und **Track** auf.
 
 ---
 
-## Hinweis zur MusicBrainz API
+## Hinweis zu MusicBrainz & Apple iTunes Search API
 
-Der optionale Online-Abgleich des Original-Erscheinungsjahres (und fehlender Band-/Album-Infos bei Samplern) nutzt die kostenlose Web-API von **[MusicBrainz](https://musicbrainz.org)**. Plexster beachtet dabei die offiziellen API-Richtlinien (eindeutiger `User-Agent`, maximal 1 Anfrage pro Sekunde sowie automatischer Cooldown bei `HTTP 429`/`503`). Ohne Internetverbindung greift Plexster automatisch auf die vorhandenen Metadaten zurück.
+Der optionale Online-Abgleich des Original-Erscheinungsjahres (und fehlender Band-/Album-Infos bei Samplern) nutzt primär die kostenlose Web-API von **[MusicBrainz](https://musicbrainz.org)** und greift bei Fehlern (`HTTP 503`/`429`, Netzwerkproblem), aktivem Cooldown oder fehlendem Treffer automatisch auf die kostenlose **Apple iTunes Search API** zurück. Plexster beachtet die jeweiligen Rate-Limits (MusicBrainz mind. 1,5 Sek., iTunes mind. 3,1 Sek. Abstand) und speichert keine abgerufenen API-Daten dauerhaft im Repository. Ohne Internetverbindung oder bei fehlenden Treffern werden wie gewohnt die lokalen Metadaten verwendet.
 
 ---
 

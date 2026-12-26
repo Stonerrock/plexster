@@ -15,14 +15,14 @@ _YEAR_RE = re.compile(r"\b(19\d{2}|20\d{2})\b")
 _BRACKET_SUFFIX_RE = re.compile(
     r"\s*[\(\[]"
     r"[^\)\]]*(?:remaster(?:ed)?|radio\s*edit|single\s*version|album\s*version|"
-    r"deluxe|edition|bonus\s*track|anniversary|mono|stereo|re-?recorded|live|"
+    r"deluxe|edition|bonus(?:\s*track)?|anniversary|mono|stereo|re-?recorded|live|"
     r"acoustic|explicit|clean|demo|version|mix|edit)[^\)\]]*"
     r"[\)\]]",
     re.IGNORECASE,
 )
 _DASH_SUFFIX_RE = re.compile(
     r"\s+-\s+(?:\d{4}\s+)?(?:remaster(?:ed)?|radio\s*edit|single\s*version|"
-    r"album\s*version|deluxe\s*edition|bonus\s*track|live(?:\s+at\b.*)?|"
+    r"album\s*version|deluxe\s*edition|bonus(?:\s*track)?|live(?:\s+at\b.*)?|"
     r"acoustic(?:\s+version)?|mono|stereo).*$",
     re.IGNORECASE,
 )
@@ -31,28 +31,29 @@ _NON_ALNUM_RE = re.compile(r"[^\w\s]", re.UNICODE)
 
 @dataclass
 class MusicBrainzMatch:
-    """Gefundene Original-Metadaten eines Tracks aus MusicBrainz."""
+    """Gefundene Original-Metadaten eines Tracks aus MusicBrainz oder iTunes."""
 
     year: Optional[int] = None
     artist: Optional[str] = None
     album: Optional[str] = None
+    source: str = "musicbrainz"
 
 
 def clean_title_for_search(title: str) -> str:
-    """Entfernt übliche Remaster-/Edition-Suffixe für eine treffsichere Suche."""
+    """Entfernt übliche Remaster-/Edition-/Bonus-Suffixe für eine treffsichere Suche."""
     cleaned = _BRACKET_SUFFIX_RE.sub("", title)
     cleaned = _DASH_SUFFIX_RE.sub("", cleaned)
     cleaned = " ".join(cleaned.split()).strip(" -")
     return cleaned or title.strip()
 
 
-def _normalize_text(text: str) -> str:
-    text = text.lower().strip()
+def normalize_text(text: str) -> str:
+    text = (text or "").lower().strip()
     text = _NON_ALNUM_RE.sub(" ", text)
     return " ".join(text.split())
 
 
-def _extract_year(date_str: Optional[str], max_year: int) -> Optional[int]:
+def extract_year(date_str: Optional[str], max_year: int) -> Optional[int]:
     if not date_str:
         return None
     match = _YEAR_RE.search(str(date_str))
@@ -62,6 +63,30 @@ def _extract_year(date_str: Optional[str], max_year: int) -> Optional[int]:
     if 1900 <= year <= max_year:
         return year
     return None
+
+
+def artist_matches_name(query_artist: str, candidate_artist: str) -> bool:
+    """Prüft, ob zwei Interpretennamen plausibel übereinstimmen."""
+    norm_query = normalize_text(query_artist)
+    norm_candidate = normalize_text(candidate_artist)
+    if not norm_query or not norm_candidate:
+        return False
+    if norm_query == norm_candidate or norm_query in norm_candidate or norm_candidate in norm_query:
+        return True
+
+    stop_words = {"the", "and", "feat", "ft", "featuring"}
+    query_tokens = {t for t in norm_query.split() if len(t) > 1 and t not in stop_words}
+    cand_tokens = {t for t in norm_candidate.split() if len(t) > 1 and t not in stop_words}
+    if not query_tokens or not cand_tokens:
+        return False
+
+    overlap = len(query_tokens & cand_tokens)
+    return overlap / len(query_tokens) >= 0.6
+
+
+# Abwärtskompatible interne Aliase
+_normalize_text = normalize_text
+_extract_year = extract_year
 
 
 def _escape_lucene(value: str) -> str:
@@ -85,26 +110,8 @@ def _format_artist_credit(recording: dict) -> Optional[str]:
 
 def _artist_matches(query_artist: str, recording: dict) -> bool:
     """Prüft, ob der Interpret des Treffers plausibel zum gesuchten Interpreten passt."""
-    norm_query = _normalize_text(query_artist)
-    if not norm_query:
-        return False
-    query_tokens = set(norm_query.split())
-
     credit_str = _format_artist_credit(recording) or ""
-    combined = _normalize_text(credit_str)
-    if not combined:
-        return False
-    if norm_query == combined or norm_query in combined or combined in norm_query:
-        return True
-
-    credit_tokens = set(combined.split())
-    meaningful_query = {t for t in query_tokens if len(t) > 1 and t not in {"the", "and", "feat", "ft"}}
-    meaningful_credit = {t for t in credit_tokens if len(t) > 1 and t not in {"the", "and", "feat", "ft"}}
-    if not meaningful_query or not meaningful_credit:
-        return False
-
-    overlap = len(meaningful_query & meaningful_credit)
-    return overlap / len(meaningful_query) >= 0.6
+    return artist_matches_name(query_artist, credit_str)
 
 
 _GLOBAL_RATE_LOCK = threading.Lock()
@@ -128,7 +135,7 @@ class MusicBrainzClient:
 
     USER_AGENT = "Plexster/1.0 (https://github.com/Stonerrock/plexster)"
     ENDPOINT = "https://musicbrainz.org/ws/2/recording/"
-    MIN_INTERVAL_SECONDS = 1.1
+    MIN_INTERVAL_SECONDS = 1.5
     REQUEST_TIMEOUT_SECONDS = 6.0
     RATE_LIMIT_COOLDOWN_SECONDS = 5.0
     MIN_SCORE = 80
@@ -161,7 +168,7 @@ class MusicBrainzClient:
             if now < _GLOBAL_COOLDOWN_UNTIL:
                 if log_cb:
                     remaining = max(1, int(_GLOBAL_COOLDOWN_UNTIL - now))
-                    log_cb(f"MusicBrainz pausiert (noch ~{remaining}s) – nutze Tag-Daten.")
+                    log_cb(f"MusicBrainz pausiert (noch ~{remaining}s) – prüfe Fallback.")
                 return False
 
             elapsed = now - _GLOBAL_LAST_REQUEST_TS
@@ -209,22 +216,22 @@ class MusicBrainzClient:
                 if log_cb:
                     log_cb(
                         f"MusicBrainz Rate-Limit/Überlastung (HTTP {response.status_code}) "
-                        f"– kurze Pause ({int(cooldown)}s), nutze Tag-Daten."
+                        f"– kurze Pause ({int(cooldown)}s), prüfe Fallback."
                     )
                 return None
             if response.status_code != 200:
                 if log_cb:
-                    log_cb(f"MusicBrainz Hinweis: HTTP {response.status_code} – nutze Tag-Daten.")
+                    log_cb(f"MusicBrainz Hinweis: HTTP {response.status_code} – prüfe Fallback.")
                 return None
             data = response.json()
             return data.get("recordings") or []
         except requests.RequestException as e:
             if log_cb:
-                log_cb(f"MusicBrainz nicht erreichbar ({e.__class__.__name__}) – nutze Tag-Daten.")
+                log_cb(f"MusicBrainz nicht erreichbar ({e.__class__.__name__}) – prüfe Fallback.")
             return None
         except ValueError:
             if log_cb:
-                log_cb("MusicBrainz Hinweis: Ungültige Antwort – nutze Tag-Daten.")
+                log_cb("MusicBrainz Hinweis: Ungültige Antwort – prüfe Fallback.")
             return None
 
     def _extract_match(self, artist_query: Optional[str], recordings: list) -> Optional[MusicBrainzMatch]:
@@ -297,7 +304,12 @@ class MusicBrainzClient:
         earliest_year = min(years) if years else None
         if earliest_year is None and best_artist is None and best_album is None:
             return None
-        return MusicBrainzMatch(year=earliest_year, artist=best_artist, album=best_album)
+        return MusicBrainzMatch(
+            year=earliest_year,
+            artist=best_artist,
+            album=best_album,
+            source="musicbrainz",
+        )
 
     def lookup_track_info(
         self,

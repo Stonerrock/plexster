@@ -238,11 +238,12 @@ class SettingsPage(QWidget):
         client_row_layout.addWidget(self.client_loading_badge)
         quiz_layout.addWidget(client_row_widget)
 
-        self.musicbrainz_checkbox = AccentCheckBox("Original-Jahr online prüfen (MusicBrainz)")
+        self.musicbrainz_checkbox = AccentCheckBox("Original-Jahr online prüfen (MusicBrainz / iTunes)")
         self.musicbrainz_checkbox.setFixedHeight(26)
         self.musicbrainz_checkbox.setToolTip(
-            "Fragt während des Pufferns asynchron das früheste Erstveröffentlichungsjahr "
-            "bei MusicBrainz ab (max. 1 Anfrage/Sek., Fallback auf Metadaten-Jahr)."
+            "Fragt während des Pufferns asynchron das früheste Erscheinungsjahr bei MusicBrainz ab "
+            "(mind. 1,5 Sek. Abstand) und nutzt bei Fehler/Cooldown automatisch iTunes als Fallback "
+            "(mind. 3 Sek. Abstand)."
         )
         self.musicbrainz_checkbox.toggled.connect(self.musicbrainz_toggled.emit)
         quiz_layout.addWidget(self.musicbrainz_checkbox)

@@ -4,6 +4,8 @@ import threading
 from dataclasses import dataclass
 from typing import Callable, List, Optional
 
+from core.itunes import ITunesClient
+from core.metadata_enricher import MetadataEnricher
 from core.models import MusicLibrary, TrackInfo
 from core.musicbrainz import MusicBrainzClient
 from providers.base import MusicProvider
@@ -26,9 +28,13 @@ class QuizEngine:
         self,
         callbacks: QuizCallbacks,
         musicbrainz_client: Optional[MusicBrainzClient] = None,
+        itunes_client: Optional[ITunesClient] = None,
+        enricher: Optional[MetadataEnricher] = None,
     ):
         self.callbacks = callbacks
         self.mb_client = musicbrainz_client or MusicBrainzClient()
+        self.itunes_client = itunes_client or ITunesClient()
+        self.enricher = enricher or MetadataEnricher(self.mb_client, self.itunes_client)
         self.song_queue: "queue.Queue[TrackInfo]" = queue.Queue()
         self.all_tracks: List[TrackInfo] = []
         self.remaining_tracks: List[TrackInfo] = []
@@ -106,7 +112,7 @@ class QuizEngine:
 
             self.callbacks.on_log(f"{len(tracks)} Songs bereit.")
             if musicbrainz_enabled:
-                self.callbacks.on_log("MusicBrainz-Originaljahr-Check ist aktiviert.")
+                self.callbacks.on_log("Online-Originaljahr-Check (MusicBrainz / iTunes) ist aktiviert.")
             self.callbacks.on_status("Lade erste Songs in den Puffer...")
 
             while not stop_event.is_set():
@@ -120,7 +126,7 @@ class QuizEngine:
                             return
 
                         if musicbrainz_enabled or track.is_sampler:
-                            self.mb_client.enrich_track(
+                            self.enricher.enrich_track(
                                 track,
                                 stop_event=stop_event,
                                 log_cb=self.callbacks.on_log,

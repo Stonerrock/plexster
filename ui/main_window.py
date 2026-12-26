@@ -244,7 +244,7 @@ class PlexsterApp(QMainWindow):
 
     def _on_musicbrainz_toggled(self, checked: bool):
         state = "aktiviert" if checked else "deaktiviert"
-        self.log_debug(f"MusicBrainz-Originaljahr-Check {state}.")
+        self.log_debug(f"Online-Originaljahr-Check (MusicBrainz / iTunes) {state}.")
         self._persist_config()
 
     def _set_plex_loading(self, loading: bool):

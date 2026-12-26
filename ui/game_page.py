@@ -160,9 +160,15 @@ class GamePage(QWidget):
 
         if track.year_source == "musicbrainz":
             if track.tag_year is not None and track.original_year != track.tag_year:
-                source_text = f"Originaljahr via MusicBrainz  •  Tag: {track.tag_year}"
+                source_text = f"Jahr über MusicBrainz  •  Tag: {track.tag_year}"
             else:
-                source_text = "Originaljahr via MusicBrainz"
+                source_text = "Jahr über MusicBrainz"
+            source_color = "#22C55E"
+        elif track.year_source == "itunes":
+            if track.tag_year is not None and track.original_year != track.tag_year:
+                source_text = f"Jahr über iTunes  •  Tag: {track.tag_year}"
+            else:
+                source_text = "Jahr über iTunes"
             source_color = "#22C55E"
         elif track.year_source == "tag":
             source_text = "Jahr aus Metadaten"
@@ -171,8 +177,12 @@ class GamePage(QWidget):
             source_text = "Kein Erscheinungsjahr in Metadaten"
             source_color = "#6B7280"
 
-        if track.metadata_from_musicbrainz:
-            source_text += "  •  Sampler-Infos via MusicBrainz"
+        meta_src = track.metadata_source or ("musicbrainz" if track.metadata_from_musicbrainz else "")
+        if meta_src == "itunes":
+            source_text += "  •  Sampler-Infos über iTunes"
+            source_color = "#22C55E"
+        elif meta_src == "musicbrainz":
+            source_text += "  •  Sampler-Infos über MusicBrainz"
             source_color = "#22C55E"
 
         cell_style = (

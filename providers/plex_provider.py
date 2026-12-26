@@ -103,7 +103,9 @@ class PlexProvider(MusicProvider):
         raw_tracks = library.raw_obj.searchTracks()
         result: List[TrackInfo] = []
         for t in raw_tracks:
-            year = getattr(t, "year", None)
+            # Direkt aus __dict__ lesen, um PlexAPI-Lazy-Reloads (_reload() pro Track) zu vermeiden
+            data = object.__getattribute__(t, "__dict__")
+            year = data.get("year")
             try:
                 parsed_year = int(year) if year else None
             except (TypeError, ValueError):
@@ -111,10 +113,10 @@ class PlexProvider(MusicProvider):
 
             result.append(
                 TrackInfo(
-                    id=str(getattr(t, "ratingKey", id(t))),
-                    title=getattr(t, "title", None) or "Unbekannt",
-                    artist=getattr(t, "grandparentTitle", None) or "Unbekannt",
-                    album=getattr(t, "parentTitle", None) or "",
+                    id=str(data.get("ratingKey", id(t))),
+                    title=data.get("title") or "Unbekannt",
+                    artist=data.get("grandparentTitle") or "Unbekannt",
+                    album=data.get("parentTitle") or "",
                     tag_year=parsed_year,
                     year_source="tag" if parsed_year is not None else "unknown",
                     source="plex",
@@ -130,11 +132,12 @@ class PlexProvider(MusicProvider):
 
         raw.reload()
 
-        track.artist = getattr(raw, "grandparentTitle", None) or track.artist or "Unbekannt"
-        track.title = getattr(raw, "title", None) or track.title or "Unbekannt"
-        track.album = getattr(raw, "parentTitle", None) or track.album or ""
+        data = object.__getattribute__(raw, "__dict__")
+        track.artist = data.get("grandparentTitle") or track.artist or "Unbekannt"
+        track.title = data.get("title") or track.title or "Unbekannt"
+        track.album = data.get("parentTitle") or track.album or ""
 
-        year = getattr(raw, "year", None)
+        year = data.get("year")
         if not year:
             try:
                 year = raw.album().year

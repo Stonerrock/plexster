@@ -199,7 +199,7 @@ class PlexsterApp(QMainWindow):
                 self._plex_connected = True
                 self.connection_state_signal.emit("connected", f"Verbunden: {server_name}")
                 self.debug_signal.emit(f"Verbunden mit '{server_name}'.")
-                self.load_resources_parallel()
+                self._start_resource_threads()
             except Exception as e:
                 self._plex_connected = False
                 self.plex_provider.disconnect()
@@ -208,12 +208,15 @@ class PlexsterApp(QMainWindow):
 
         threading.Thread(target=task, daemon=True).start()
 
+    def _start_resource_threads(self):
+        threading.Thread(target=self._load_libraries_task, daemon=True).start()
+        threading.Thread(target=self._load_clients_task, daemon=True).start()
+
     def load_resources_parallel(self):
         if not self._plex_connected:
             return
         self.settings_page.refresh_btn.setEnabled(False)
-        threading.Thread(target=self._load_libraries_task, daemon=True).start()
-        threading.Thread(target=self._load_clients_task, daemon=True).start()
+        self._start_resource_threads()
 
     def _load_libraries_task(self):
         try:
@@ -314,6 +317,8 @@ class PlexsterApp(QMainWindow):
 
         if count > 0 and self.game_page.info_label.text() == "Lade erste Songs in den Puffer...":
             self.game_page.info_label.setText("Bereit für den ersten Song!")
+        if self.stack.currentIndex() == 1:
+            self.game_page.next_song_btn.setEnabled(count > 0)
 
     @Slot(object)
     def on_song_added_to_queue(self, _track):

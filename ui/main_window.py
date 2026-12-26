@@ -77,7 +77,7 @@ class PlexsterApp(QMainWindow):
 
     def _setup_connections(self):
         self.settings_page.open_settings_requested.connect(self.open_settings_dialog)
-        self.settings_page.connect_btn.clicked.connect(self.connect_to_plex)
+        self.settings_page.connect_btn.clicked.connect(self.on_connect_button_clicked)
         self.settings_page.refresh_btn.clicked.connect(self.load_resources_parallel)
         self.settings_page.start_quiz.connect(self.start_game_logic)
 
@@ -101,7 +101,7 @@ class PlexsterApp(QMainWindow):
         self.song_ready_signal.connect(self.on_song_added_to_queue)
         self.status_signal.connect(self.game_page.info_label.setText)
         self.queue_update_signal.connect(self.update_queue_ui)
-        self.connection_state_signal.connect(self.settings_page.set_connection_state)
+        self.connection_state_signal.connect(self._on_connection_state_changed)
         self.plex_connect_failed_signal.connect(self._on_plex_connect_failed)
 
     def log_debug(self, msg: str):
@@ -163,8 +163,35 @@ class PlexsterApp(QMainWindow):
                 "Plex-PIN-Login oder Zugangsdaten in den Einstellungen konfigurieren."
             )
 
+    def _has_valid_plex_credentials(self) -> bool:
+        return bool(self.cfg.token.strip()) and bool(
+            self.cfg.plex_server_id.strip() or self.cfg.url.strip()
+        )
+
+    @Slot(str, str)
+    def _on_connection_state_changed(self, state: str, text: str):
+        self.settings_page.set_plex_button_state(state)
+        if self.settings_page.current_source_mode() == "plex":
+            self.settings_page.set_connection_state(state, text)
+
+    def on_connect_button_clicked(self):
+        state = self.settings_page.plex_button_state()
+        if state == "error":
+            self.open_settings_dialog()
+        elif state == "connected":
+            self.load_resources_parallel()
+        else:
+            self.connect_to_plex()
+
     def _update_status_pill_for_mode(self):
         mode = self.settings_page.current_source_mode()
+        if self._plex_connected and self.plex_provider.plex:
+            self.settings_page.set_plex_button_state("connected")
+        elif self._has_valid_plex_credentials():
+            self.settings_page.set_plex_button_state("idle")
+        else:
+            self.settings_page.set_plex_button_state("error")
+
         if mode == "local":
             folder = self.settings_page.folder_input.text().strip()
             if folder and os.path.isdir(folder):
@@ -177,10 +204,10 @@ class PlexsterApp(QMainWindow):
                 self.settings_page.set_connection_state(
                     "connected", f"Verbunden: {self.plex_provider.plex.friendlyName}"
                 )
-            elif self.cfg.token and (self.cfg.plex_server_id or self.cfg.url):
+            elif self._has_valid_plex_credentials():
                 self.settings_page.set_connection_state("idle", "Nicht verbunden")
             else:
-                self.settings_page.set_connection_state("idle", "Zugangsdaten fehlen")
+                self.settings_page.set_connection_state("error", "Einstellungen prüfen")
 
     def open_settings_dialog(self):
         dialog = PlexSettingsDialog(
@@ -290,7 +317,7 @@ class PlexsterApp(QMainWindow):
         server_name_cfg = self.cfg.plex_server_name.strip()
 
         if not token or (not server_id and not url):
-            self.connection_state_signal.emit("error", "Zugangsdaten fehlen")
+            self.connection_state_signal.emit("error", "Einstellungen prüfen")
             self.debug_signal.emit(
                 "Bitte per Plex-PIN anmelden oder Server-URL und Token in den Einstellungen hinterlegen."
             )

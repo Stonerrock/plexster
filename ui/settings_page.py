@@ -32,6 +32,7 @@ class SettingsPage(QWidget):
         self._plex_enabled = True
         self._libraries_loading = False
         self._clients_loading = False
+        self._plex_btn_state = "idle"
         self._init_ui()
 
     def _init_ui(self):
@@ -89,6 +90,7 @@ class SettingsPage(QWidget):
 
         self.plex_tab_btn = QPushButton("Plex-Server")
         self.plex_tab_btn.setObjectName("segmentTab")
+        self.plex_tab_btn.setProperty("plexDisabled", "false")
         self.plex_tab_btn.setCheckable(True)
         self.plex_tab_btn.setChecked(True)
         self.plex_tab_btn.setCursor(Qt.PointingHandCursor)
@@ -120,19 +122,15 @@ class SettingsPage(QWidget):
         self.plex_summary_label.setObjectName("metaText")
         self.plex_summary_label.setWordWrap(True)
 
-        self.connect_btn = QPushButton("Neu verbinden")
-        self.connect_btn.setObjectName("secondaryOutline")
+        self.connect_btn = QPushButton("Verbinden")
+        self.connect_btn.setObjectName("connectStatusBtn")
+        self.connect_btn.setProperty("connState", "idle")
+        self.connect_btn.setMinimumWidth(145)
+        self.connect_btn.setFixedHeight(36)
         self.connect_btn.setCursor(Qt.PointingHandCursor)
-
-        self.open_plex_creds_btn = QPushButton("Zugangsdaten…")
-        self.open_plex_creds_btn.setObjectName("smallButton")
-        self.open_plex_creds_btn.setFixedHeight(32)
-        self.open_plex_creds_btn.setCursor(Qt.PointingHandCursor)
-        self.open_plex_creds_btn.clicked.connect(self.open_settings_requested.emit)
 
         plex_page_layout.addWidget(self.plex_summary_label, 1)
         plex_page_layout.addWidget(self.connect_btn)
-        plex_page_layout.addWidget(self.open_plex_creds_btn)
 
         # Tab 1: Lokaler Ordner
         local_page = QWidget()
@@ -288,19 +286,26 @@ class SettingsPage(QWidget):
 
     def _on_tab_selected(self, mode: str):
         if not self._plex_enabled and mode == "plex":
+            # Ausgegrauter Klick auf 'Plex-Server' öffnet direkt die Einstellungen
+            self.local_tab_btn.setChecked(True)
+            self.plex_tab_btn.setChecked(False)
+            self.open_settings_requested.emit()
             return
         self.set_source_mode(mode, emit_signal=True)
 
     def set_plex_enabled(self, enabled: bool):
-        """Blendet alle Plex-spezifischen Elemente aus, wenn Plex deaktiviert ist."""
+        """Lässt 'Plex-Server' im Umschalter sichtbar, graut es bei Deaktivierung aber aus."""
         self._plex_enabled = enabled
-        self.source_switcher_frame.setVisible(enabled)
+        self.source_switcher_frame.setVisible(True)
+        set_widget_property(self.plex_tab_btn, "plexDisabled", "false" if enabled else "true")
         if not enabled:
+            self.plex_tab_btn.setToolTip("Plex ist deaktiviert – klicken, um Einstellungen zu öffnen")
             self.subtitle_label.setText("Lokales Musik-Quiz")
             self.set_libraries_loading(False)
             self.set_clients_loading(False)
             self.set_source_mode("local", emit_signal=False)
         else:
+            self.plex_tab_btn.setToolTip("")
             self.subtitle_label.setText("Musik-Quiz für Plex & lokale Ordner")
             self._sync_mode_visibility()
 
@@ -369,12 +374,28 @@ class SettingsPage(QWidget):
             self.folder_input.setText(folder)
             self.local_folder_changed.emit(folder)
 
-    def set_connection_state(self, state: str, text: str):
-        self.status_pill.setText(f"● {text}")
-        set_widget_property(self.status_pill, "state", state)
+    def plex_button_state(self) -> str:
+        return self._plex_btn_state
+
+    def set_plex_button_state(self, state: str):
+        """Aktualisiert Farbe, Text und Klick-Verhalten des Verbindungs-Buttons."""
+        if state not in ("idle", "connecting", "connected", "error"):
+            state = "idle"
+        self._plex_btn_state = state
+        set_widget_property(self.connect_btn, "connState", state)
         if state == "connecting":
             self.connect_btn.setEnabled(False)
             self.connect_btn.setText("Verbinde …")
+        elif state == "connected":
+            self.connect_btn.setEnabled(True)
+            self.connect_btn.setText("Verbunden")
+        elif state == "error":
+            self.connect_btn.setEnabled(True)
+            self.connect_btn.setText("Einstellungen prüfen")
         else:
             self.connect_btn.setEnabled(True)
-            self.connect_btn.setText("Neu verbinden")
+            self.connect_btn.setText("Verbinden")
+
+    def set_connection_state(self, state: str, text: str):
+        self.status_pill.setText(f"● {text}")
+        set_widget_property(self.status_pill, "state", state)

@@ -1,19 +1,43 @@
+import re
 from dataclasses import dataclass
 from typing import Any, Optional
 
 _PLACEHOLDER_ARTISTS = {
     "",
     "various artists",
+    "various",
     "verschiedene interpreten",
     "diverse",
+    "diverse interpreten",
     "va",
     "v.a.",
     "unknown artist",
     "[unknown artist]",
+    "unknown",
     "unbekannt",
+    "unbekannter interpret",
+    "artist",
     "sampler",
     "compilation",
+    "none",
+    "n/a",
 }
+
+_PLACEHOLDER_TITLES = {
+    "",
+    "unbekannt",
+    "unknown",
+    "untitled",
+    "no title",
+    "kein titel",
+    "none",
+    "n/a",
+}
+
+_GENERIC_TITLE_RE = re.compile(
+    r"^(?:(?:audio\s*track|track|titel|title|song|spure?n?|cd\s*track|disk\s*track)\s*[-_#.]?\s*\d+|\d+)\s*$",
+    re.IGNORECASE,
+)
 
 _PLACEHOLDER_ALBUMS = {
     "",
@@ -43,6 +67,19 @@ _SAMPLER_ALBUM_KEYWORDS = (
 
 def is_placeholder_artist(name: Optional[str]) -> bool:
     return (name or "").strip().lower() in _PLACEHOLDER_ARTISTS
+
+
+def is_placeholder_title(title: Optional[str]) -> bool:
+    """Erkennt leere oder generische Track-Titel (z. B. 'Track 01', 'AudioTrack 04')."""
+    cleaned = (title or "").strip()
+    if cleaned.lower() in _PLACEHOLDER_TITLES:
+        return True
+    return bool(_GENERIC_TITLE_RE.match(cleaned))
+
+
+def has_generic_metadata(artist: Optional[str], title: Optional[str]) -> bool:
+    """Prüft, ob Interpret oder Titel offensichtliche Platzhalter sind."""
+    return is_placeholder_artist(artist) or is_placeholder_title(title)
 
 
 def is_placeholder_album(name: Optional[str]) -> bool:

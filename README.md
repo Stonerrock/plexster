@@ -17,7 +17,7 @@
 - **Online-Jahresprüfung (`iTunes → MusicBrainz`):**
   - Fragt standardmäßig zuerst die kostenlose **Apple iTunes Search API** und bei fehlendem Treffer oder Erreichen des Limits automatisch die kostenlose **MusicBrainz API** ([https://musicbrainz.org](https://musicbrainz.org)) als Fallback ab.
   - Die Reihenfolge lässt sich in den **Einstellungen** umschalten (`iTunes → MusicBrainz (Empfohlen)` oder `MusicBrainz → iTunes`).
-  - Bei Sampler-Tracks (z. B. `Various Artists`, `[Unknown Album]`) werden Band, Original-Album und Jahr ebenfalls automatisch ergänzt.
+  - Schutz vor generischen Tags: Dateien mit Platzhaltern wie `V.A.`, `Various Artists`, `Unbekannt` oder Titeln wie `Track 01`, `Track 10`, `AudioTrack …` werden automatisch übersprungen, damit keine fremden Band-/Album-Daten übernommen werden.
   - Streng eingehaltene Rate-Limits:
     - **iTunes:** Serialisiert via `threading.Lock`, **Sliding-Window-Limit max. 20 Anfragen / 60 Sek.** und mind. **3,1 Sek.** End-zu-Start-Abstand.
     - **MusicBrainz:** Serialisiert via `threading.Lock`, eindeutiger `User-Agent`, mind. **1,5 Sek.** End-zu-Start-Abstand, **1 automatischer Retry nach 2,5 Sek.** bei `HTTP 503`/`429` sowie Cooldown erst nach fehlgeschlagenem Retry.
@@ -91,22 +91,18 @@ plexster/
 
 ---
 
-## Mit Plex verbinden (3 Wege)
+## Mit Plex verbinden
 
 Öffne in Plexster oben rechts **„Einstellungen“** und aktiviere **„Plex Media Server aktivieren“**:
 
-1. **Plex-Login per PIN (Empfohlen / auch für Freunde)**
+1. **Plex-Login per PIN (Empfohlen / auch für Freunde):**
    - Klicke auf **„Mit Plex-Account anmelden (PIN)“**.
    - Öffne [https://plex.tv/link](https://plex.tv/link) (oder nutze den Button **„plex.tv/link öffnen“**) und gib den angezeigten 4-stelligen Code ein.
    - Nach der Bestätigung speichert Plexster den Token lokal, lädt alle eigenen und von Freunden freigegebenen Server ins Dropdown **„Plex-Server“** und wählt automatisch die passende Verbindung (lokal im Heimnetz oder verschlüsselt übers Internet).
 
-2. **Manuelle externe URL**
-   - Wenn auf dem Plex-Server **Fernzugriff** aktiv ist, wähle im Dropdown **„Manuelle Server-URL verwenden“**.
-   - Trage deine externe Server-Adresse (z. B. `https://<deine-domain>:32400` oder `*.plex.direct`) und dein `X-Plex-Token` ein und prüfe sie über **„Verbindung testen“**.
-
-3. **Per VPN (am sichersten für privat)**
-   - Stelle zuerst eine VPN-Verbindung zu deinem Heimnetz her.
-   - Wähle **„Manuelle Server-URL verwenden“**, trage einfach deine normale lokale IP-Adresse (z. B. `http://192.168.1.10:32400`) samt `X-Plex-Token` ein und teste die Verbindung.
+2. **Manuelle Eingabe (Server-URL + Plex-Token):**
+   - **Lokal / per VPN (am sichersten für privat):** Im Heimnetz oder bei aktiver VPN-Verbindung einfach die lokale IP-Adresse (z. B. `http://192.168.x.x:32400`) samt `X-Plex-Token` eintragen.
+   - **Extern über das Internet:** Wenn auf dem Server Fernzugriff aktiv ist, die externe Adresse (z. B. `https://<deine-domain>:32400` oder `*.plex.direct`) samt `X-Plex-Token` eintragen.
 
 > **Wo finde ich mein Plex-Token manuell?**  
 > Öffne die Plex-Web-App im Browser, wähle ein beliebiges Medium → **⋮ → Medieninfos anzeigen → XML anzeigen** und kopiere den Wert hinter `X-Plex-Token=` aus der URL.

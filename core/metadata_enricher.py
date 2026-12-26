@@ -3,7 +3,7 @@ import threading
 from typing import Callable, Optional
 
 from core.itunes import ITunesClient
-from core.models import TrackInfo, is_placeholder_artist
+from core.models import TrackInfo, has_generic_metadata, is_placeholder_artist
 from core.musicbrainz import MusicBrainzClient, MusicBrainzMatch
 
 
@@ -79,6 +79,18 @@ class MetadataEnricher:
         order: str = "itunes_first",
     ) -> TrackInfo:
         """Reichert einen Track gemäß konfigurierter Reihenfolge (Standard: iTunes -> MusicBrainz) an."""
+        track_label = f"{track.artist} - {track.title}"
+        if has_generic_metadata(track.artist, track.title):
+            track.year_source = "tag" if track.tag_year is not None else "unknown"
+            msg = (
+                f"Online-Prüfung übersprungen (generische Metadaten: '{track_label}') "
+                "– nutze lokale Daten."
+            )
+            if log_cb:
+                log_cb(msg)
+            _terminal_print(msg)
+            return track
+
         if order == "musicbrainz_first":
             primary_name, secondary_name = "musicbrainz", "itunes"
         else:

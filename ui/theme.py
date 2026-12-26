@@ -156,6 +156,62 @@ QPushButton#segmentTab:checked {
     color: #121417;
 }
 
+QPushButton#segmentTab[plexDisabled="true"] {
+    color: #565D6A;
+    background-color: transparent;
+    border: 1px solid transparent;
+}
+
+QPushButton#segmentTab[plexDisabled="true"]:hover {
+    color: #9CA3AF;
+    background-color: #1A1E25;
+    border: 1px solid #343B48;
+}
+
+QPushButton#connectStatusBtn {
+    border-radius: 8px;
+    padding: 7px 14px;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+QPushButton#connectStatusBtn[connState="idle"] {
+    background-color: #252A34;
+    border: 1px solid #343B48;
+    color: #F3F4F6;
+}
+
+QPushButton#connectStatusBtn[connState="idle"]:hover:enabled {
+    background-color: #2F3643;
+    border-color: #E5A00D;
+}
+
+QPushButton#connectStatusBtn[connState="connecting"] {
+    background-color: #2A2213;
+    border: 1px solid #6B4E16;
+    color: #F59E0B;
+}
+
+QPushButton#connectStatusBtn[connState="connected"] {
+    background-color: #15803D;
+    border: 1px solid #22C55E;
+    color: #FFFFFF;
+}
+
+QPushButton#connectStatusBtn[connState="connected"]:hover:enabled {
+    background-color: #16A34A;
+}
+
+QPushButton#connectStatusBtn[connState="error"] {
+    background-color: #B91C1C;
+    border: 1px solid #EF4444;
+    color: #FFFFFF;
+}
+
+QPushButton#connectStatusBtn[connState="error"]:hover:enabled {
+    background-color: #DC2626;
+}
+
 QFrame#resultCard {
     background-color: #1C1F26;
     border: 1px solid #2A2F3A;

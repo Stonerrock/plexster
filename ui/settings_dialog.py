@@ -297,8 +297,8 @@ class PlexSettingsDialog(QDialog):
         test_row.addWidget(self.test_status_label, 1)
         creds_layout.addLayout(test_row)
 
-        # Aufklappbare Hilfe-Infobox: die 3 Verbindungsarten
-        self.help_toggle_btn = QPushButton("▸ Verbindungsarten erklärt (PIN, Extern, VPN)")
+        # Aufklappbare Hilfe-Infobox: die 2 Verbindungsarten
+        self.help_toggle_btn = QPushButton("▸ Verbindungsarten erklärt (PIN, Manuell / VPN)")
         self.help_toggle_btn.setObjectName("ghostButton")
         self.help_toggle_btn.setCheckable(True)
         self.help_toggle_btn.setCursor(Qt.PointingHandCursor)
@@ -319,12 +319,13 @@ class PlexSettingsDialog(QDialog):
             "<b>1. Plex-Login per PIN (Empfohlen / auch für Freunde):</b><br>"
             "Einfach über <b>plex.tv/link</b> anmelden – funktioniert lokal und unterwegs "
             "über das Internet, ohne URL oder Token heraussuchen zu müssen.<br><br>"
-            "<b>2. Manuelle externe URL:</b><br>"
-            "Wenn auf dem Server Fernzugriff aktiv ist, einfach die externe Adresse "
-            "(z. B. <code>https://&lt;deine-domain&gt;:32400</code> oder <code>*.plex.direct</code>) "
-            "+ Token eintragen.<br><br>"
-            "<b>3. Per VPN (am sichersten für privat):</b><br>"
-            "Bei aktiver VPN-Verbindung ins Heimnetz einfach die normale lokale IP-Adresse verwenden."
+            "<b>2. Manuelle Eingabe (Server-URL + Plex-Token):</b><br>"
+            "• <b>Lokal / per VPN (am sichersten für privat):</b> Im Heimnetz oder bei aktiver "
+            "VPN-Verbindung einfach die lokale IP-Adresse (z. B. <code>http://192.168.x.x:32400</code>) "
+            "samt Plex-Token eintragen.<br>"
+            "• <b>Extern über das Internet:</b> Wenn auf dem Server Fernzugriff aktiv ist, "
+            "die externe Adresse (z. B. <code>https://&lt;deine-domain&gt;:32400</code> oder "
+            "<code>*.plex.direct</code>) samt Plex-Token eintragen."
             "</div>"
         )
         help_text.setWordWrap(True)
@@ -371,7 +372,7 @@ class PlexSettingsDialog(QDialog):
     def _toggle_help_box(self, checked: bool):
         self.help_box.setVisible(checked)
         prefix = "▾" if checked else "▸"
-        self.help_toggle_btn.setText(f"{prefix} Verbindungsarten erklärt (PIN, Extern, VPN)")
+        self.help_toggle_btn.setText(f"{prefix} Verbindungsarten erklärt (PIN, Manuell / VPN)")
 
     def _update_fields_enabled(self, enabled: bool):
         self.creds_card.setEnabled(enabled)

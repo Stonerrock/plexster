@@ -115,17 +115,17 @@ def _artist_matches(query_artist: str, recording: dict) -> bool:
 
 
 _GLOBAL_RATE_LOCK = threading.Lock()
-_GLOBAL_LAST_REQUEST_TS = 0.0
+_GLOBAL_LAST_REQUEST_END_TS = 0.0
 _GLOBAL_COOLDOWN_UNTIL = 0.0
 
 
-def _parse_retry_after(header_value: Optional[str], default_seconds: float = 5.0) -> float:
-    """Parst optionalen Retry-After-Header und begrenzt die Cooldown-Dauer auf 5–30 Sek."""
+def _parse_retry_after(header_value: Optional[str], default_seconds: float = 10.0) -> float:
+    """Parst optionalen Retry-After-Header und begrenzt die Cooldown-Dauer auf 10–30 Sek."""
     if not header_value:
         return default_seconds
     try:
         seconds = float(str(header_value).strip())
-        return max(5.0, min(30.0, seconds))
+        return max(10.0, min(30.0, seconds))
     except (TypeError, ValueError):
         return default_seconds
 
@@ -135,9 +135,10 @@ class MusicBrainzClient:
 
     USER_AGENT = "Plexster/1.0 (https://github.com/Stonerrock/plexster)"
     ENDPOINT = "https://musicbrainz.org/ws/2/recording/"
-    MIN_INTERVAL_SECONDS = 1.5
+    MIN_INTERVAL_SECONDS = 1.5  # strikt zwischen Ende einer Anfrage und Start der nächsten
+    RETRY_DELAY_SECONDS = 2.5   # 1 automatischer Retry bei HTTP 503/429
+    RATE_LIMIT_COOLDOWN_SECONDS = 10.0
     REQUEST_TIMEOUT_SECONDS = 6.0
-    RATE_LIMIT_COOLDOWN_SECONDS = 5.0
     MIN_SCORE = 80
     MIN_SCORE_NO_ARTIST = 90
 
@@ -151,36 +152,35 @@ class MusicBrainzClient:
     @staticmethod
     def reset_global_rate_state() -> None:
         """Setzt den prozessweiten Rate-Limit-/Cooldown-Status zurück (z. B. für Tests)."""
-        global _GLOBAL_LAST_REQUEST_TS, _GLOBAL_COOLDOWN_UNTIL
+        global _GLOBAL_LAST_REQUEST_END_TS, _GLOBAL_COOLDOWN_UNTIL
         with _GLOBAL_RATE_LOCK:
-            _GLOBAL_LAST_REQUEST_TS = 0.0
+            _GLOBAL_LAST_REQUEST_END_TS = 0.0
             _GLOBAL_COOLDOWN_UNTIL = 0.0
 
-    def _wait_rate_limit(
-        self,
-        stop_event: Optional[threading.Event],
-        log_cb: Optional[Callable[[str], None]] = None,
-    ) -> bool:
-        """Erzwingt prozessweit max. 1 Anfrage/Sek. und respektiert HTTP-429/503-Cooldowns."""
-        global _GLOBAL_LAST_REQUEST_TS
-        with _GLOBAL_RATE_LOCK:
-            now = time.monotonic()
-            if now < _GLOBAL_COOLDOWN_UNTIL:
-                if log_cb:
-                    remaining = max(1, int(_GLOBAL_COOLDOWN_UNTIL - now))
-                    log_cb(f"MusicBrainz pausiert (noch ~{remaining}s) – prüfe Fallback.")
-                return False
-
-            elapsed = now - _GLOBAL_LAST_REQUEST_TS
-            wait_time = self.MIN_INTERVAL_SECONDS - elapsed
-            if wait_time > 0:
-                if stop_event is not None:
-                    if stop_event.wait(wait_time):
-                        return False
-                else:
-                    time.sleep(wait_time)
-            _GLOBAL_LAST_REQUEST_TS = time.monotonic()
+    def _sleep_interruptible(self, seconds: float, stop_event: Optional[threading.Event]) -> bool:
+        """Wartet `seconds` Sekunden; gibt False zurück, falls `stop_event` ausgelöst wurde."""
+        if seconds <= 0:
+            return True
+        if stop_event is not None:
+            return not stop_event.wait(seconds)
+        time.sleep(seconds)
         return True
+
+    def _do_request(self, params: dict, headers: dict, log_cb: Optional[Callable[[str], None]]):
+        global _GLOBAL_LAST_REQUEST_END_TS
+        try:
+            return self._session.get(
+                self.ENDPOINT,
+                params=params,
+                headers=headers,
+                timeout=self.REQUEST_TIMEOUT_SECONDS,
+            )
+        except requests.RequestException as e:
+            if log_cb:
+                log_cb(f"MusicBrainz nicht erreichbar ({e.__class__.__name__}) – prüfe Fallback.")
+            return None
+        finally:
+            _GLOBAL_LAST_REQUEST_END_TS = time.monotonic()
 
     def _query_recordings(
         self,
@@ -189,8 +189,6 @@ class MusicBrainzClient:
         log_cb: Optional[Callable[[str], None]],
     ) -> Optional[list]:
         global _GLOBAL_COOLDOWN_UNTIL
-        if not self._wait_rate_limit(stop_event, log_cb=log_cb):
-            return None
 
         params = {
             "query": query,
@@ -201,38 +199,69 @@ class MusicBrainzClient:
             "User-Agent": self.USER_AGENT,
             "Accept": "application/json",
         }
-        try:
-            response = self._session.get(
-                self.ENDPOINT,
-                params=params,
-                headers=headers,
-                timeout=self.REQUEST_TIMEOUT_SECONDS,
-            )
+
+        # Lock umschließt Wartezeit, Anfrage und optionalen Retry -> strikt serialisiert
+        with _GLOBAL_RATE_LOCK:
+            now = time.monotonic()
+            if now < _GLOBAL_COOLDOWN_UNTIL:
+                if log_cb:
+                    remaining = max(1, int(_GLOBAL_COOLDOWN_UNTIL - now))
+                    log_cb(f"MusicBrainz pausiert (noch ~{remaining}s) – prüfe Fallback.")
+                return None
+
+            elapsed = now - _GLOBAL_LAST_REQUEST_END_TS
+            wait_time = self.MIN_INTERVAL_SECONDS - elapsed
+            if not self._sleep_interruptible(wait_time, stop_event):
+                return None
+
+            # Nach dem Warten erneut Cooldown prüfen
+            now = time.monotonic()
+            if now < _GLOBAL_COOLDOWN_UNTIL:
+                if log_cb:
+                    remaining = max(1, int(_GLOBAL_COOLDOWN_UNTIL - now))
+                    log_cb(f"MusicBrainz pausiert (noch ~{remaining}s) – prüfe Fallback.")
+                return None
+
+            response = self._do_request(params, headers, log_cb)
+            if response is None:
+                return None
+
+            # Bei HTTP 503/429 genau 1 automatischen Wiederholungsversuch nach 2,5 Sek. ausführen
+            if response.status_code in (429, 503):
+                if log_cb:
+                    log_cb(
+                        f"MusicBrainz HTTP {response.status_code} – "
+                        f"1 Wiederholungsversuch in {self.RETRY_DELAY_SECONDS:.1f}s …"
+                    )
+                if not self._sleep_interruptible(self.RETRY_DELAY_SECONDS, stop_event):
+                    return None
+                response = self._do_request(params, headers, log_cb)
+                if response is None:
+                    return None
+
             if response.status_code in (429, 503):
                 retry_after = (getattr(response, "headers", None) or {}).get("Retry-After")
                 cooldown = _parse_retry_after(retry_after, default_seconds=self.RATE_LIMIT_COOLDOWN_SECONDS)
-                with _GLOBAL_RATE_LOCK:
-                    _GLOBAL_COOLDOWN_UNTIL = time.monotonic() + cooldown
+                _GLOBAL_COOLDOWN_UNTIL = time.monotonic() + cooldown
                 if log_cb:
                     log_cb(
-                        f"MusicBrainz Rate-Limit/Überlastung (HTTP {response.status_code}) "
-                        f"– kurze Pause ({int(cooldown)}s), prüfe Fallback."
+                        f"MusicBrainz weiterhin HTTP {response.status_code} nach Retry "
+                        f"– Cooldown ({int(cooldown)}s), prüfe Fallback."
                     )
                 return None
+
             if response.status_code != 200:
                 if log_cb:
                     log_cb(f"MusicBrainz Hinweis: HTTP {response.status_code} – prüfe Fallback.")
                 return None
-            data = response.json()
+
+            try:
+                data = response.json()
+            except ValueError:
+                if log_cb:
+                    log_cb("MusicBrainz Hinweis: Ungültige Antwort – prüfe Fallback.")
+                return None
             return data.get("recordings") or []
-        except requests.RequestException as e:
-            if log_cb:
-                log_cb(f"MusicBrainz nicht erreichbar ({e.__class__.__name__}) – prüfe Fallback.")
-            return None
-        except ValueError:
-            if log_cb:
-                log_cb("MusicBrainz Hinweis: Ungültige Antwort – prüfe Fallback.")
-            return None
 
     def _extract_match(self, artist_query: Optional[str], recordings: list) -> Optional[MusicBrainzMatch]:
         max_year = datetime.now().year

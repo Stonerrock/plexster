@@ -1,7 +1,8 @@
+from collections import deque
 import threading
 import time
 from datetime import datetime
-from typing import Callable, Dict, Optional, Tuple
+from typing import Callable, Deque, Dict, Optional, Tuple
 
 import requests
 
@@ -15,8 +16,9 @@ from core.musicbrainz import (
 )
 
 _ITUNES_RATE_LOCK = threading.Lock()
-_ITUNES_LAST_REQUEST_TS = 0.0
+_ITUNES_LAST_REQUEST_END_TS = 0.0
 _ITUNES_COOLDOWN_UNTIL = 0.0
+_ITUNES_REQUEST_TIMESTAMPS: Deque[float] = deque()
 
 
 def _parse_retry_after(header_value: Optional[str], default_seconds: float = 15.0) -> float:
@@ -27,6 +29,12 @@ def _parse_retry_after(header_value: Optional[str], default_seconds: float = 15.
         return max(5.0, min(30.0, seconds))
     except (TypeError, ValueError):
         return default_seconds
+
+
+def _prune_window(now: float, window_seconds: float) -> None:
+    cutoff = now - window_seconds
+    while _ITUNES_REQUEST_TIMESTAMPS and _ITUNES_REQUEST_TIMESTAMPS[0] <= cutoff:
+        _ITUNES_REQUEST_TIMESTAMPS.popleft()
 
 
 def _title_matches(query_title: str, candidate_title: str, require_exact: bool = False) -> bool:
@@ -56,7 +64,16 @@ def _title_matches(query_title: str, candidate_title: str, require_exact: bool =
 
 def _is_compilation_album(name: str) -> bool:
     low = (name or "").lower()
-    keywords = ("greatest hits", "best of", "compilation", "bravo hits", "fetenhits", "anthology", "collection", "now that's what")
+    keywords = (
+        "greatest hits",
+        "best of",
+        "compilation",
+        "bravo hits",
+        "fetenhits",
+        "anthology",
+        "collection",
+        "now that's what",
+    )
     return any(k in low for k in keywords)
 
 
@@ -65,7 +82,9 @@ class ITunesClient:
 
     USER_AGENT = "Plexster/1.0 (https://github.com/Stonerrock/plexster)"
     ENDPOINT = "https://itunes.apple.com/search"
-    MIN_INTERVAL_SECONDS = 3.1  # max. ~20 Anfragen pro Minute
+    MIN_INTERVAL_SECONDS = 3.1  # mind. 3,1 Sek. End-zu-Start-Abstand
+    MAX_REQUESTS_PER_WINDOW = 20  # hartes Limit: max. 20 Anfragen / 60 Sekunden
+    WINDOW_SECONDS = 60.0
     RATE_LIMIT_COOLDOWN_SECONDS = 15.0
     REQUEST_TIMEOUT_SECONDS = 6.0
 
@@ -79,36 +98,11 @@ class ITunesClient:
     @staticmethod
     def reset_global_rate_state() -> None:
         """Setzt den prozessweiten iTunes-Rate-Limit-/Cooldown-Status zurück (z. B. für Tests)."""
-        global _ITUNES_LAST_REQUEST_TS, _ITUNES_COOLDOWN_UNTIL
+        global _ITUNES_LAST_REQUEST_END_TS, _ITUNES_COOLDOWN_UNTIL
         with _ITUNES_RATE_LOCK:
-            _ITUNES_LAST_REQUEST_TS = 0.0
+            _ITUNES_LAST_REQUEST_END_TS = 0.0
             _ITUNES_COOLDOWN_UNTIL = 0.0
-
-    def _wait_rate_limit(
-        self,
-        stop_event: Optional[threading.Event],
-        log_cb: Optional[Callable[[str], None]] = None,
-    ) -> bool:
-        """Hält max. ~20 Anfragen/Minute (mind. 3,1 Sek. Abstand) und respektiert Cooldowns."""
-        global _ITUNES_LAST_REQUEST_TS
-        with _ITUNES_RATE_LOCK:
-            now = time.monotonic()
-            if now < _ITUNES_COOLDOWN_UNTIL:
-                if log_cb:
-                    remaining = max(1, int(_ITUNES_COOLDOWN_UNTIL - now))
-                    log_cb(f"iTunes pausiert (noch ~{remaining}s) – nutze Tag-Daten.")
-                return False
-
-            elapsed = now - _ITUNES_LAST_REQUEST_TS
-            wait_time = self.MIN_INTERVAL_SECONDS - elapsed
-            if wait_time > 0:
-                if stop_event is not None:
-                    if stop_event.wait(wait_time):
-                        return False
-                else:
-                    time.sleep(wait_time)
-            _ITUNES_LAST_REQUEST_TS = time.monotonic()
-        return True
+            _ITUNES_REQUEST_TIMESTAMPS.clear()
 
     def _query_songs(
         self,
@@ -116,9 +110,7 @@ class ITunesClient:
         stop_event: Optional[threading.Event],
         log_cb: Optional[Callable[[str], None]],
     ) -> Optional[list]:
-        global _ITUNES_COOLDOWN_UNTIL
-        if not self._wait_rate_limit(stop_event, log_cb=log_cb):
-            return None
+        global _ITUNES_LAST_REQUEST_END_TS, _ITUNES_COOLDOWN_UNTIL
 
         params = {
             "term": term,
@@ -129,18 +121,65 @@ class ITunesClient:
             "User-Agent": self.USER_AGENT,
             "Accept": "application/json",
         }
-        try:
-            response = self._session.get(
-                self.ENDPOINT,
-                params=params,
-                headers=headers,
-                timeout=self.REQUEST_TIMEOUT_SECONDS,
-            )
+
+        # Lock umschließt Cooldown-, Sliding-Window-, Abstands-Prüfung und den HTTP-Request,
+        # damit niemals zwei Anfragen parallel laufen oder das 20/Min.-Limit gerissen wird.
+        with _ITUNES_RATE_LOCK:
+            now = time.monotonic()
+            if now < _ITUNES_COOLDOWN_UNTIL:
+                if log_cb:
+                    remaining = max(1, int(_ITUNES_COOLDOWN_UNTIL - now))
+                    log_cb(f"iTunes pausiert (noch ~{remaining}s) – nutze Tag-Daten.")
+                return None
+
+            _prune_window(now, self.WINDOW_SECONDS)
+            if len(_ITUNES_REQUEST_TIMESTAMPS) >= self.MAX_REQUESTS_PER_WINDOW:
+                if log_cb:
+                    log_cb("iTunes-Limit erreicht (20/Min.) – nutze Tag-Daten.")
+                return None
+
+            elapsed = now - _ITUNES_LAST_REQUEST_END_TS
+            wait_time = self.MIN_INTERVAL_SECONDS - elapsed
+            if wait_time > 0:
+                if stop_event is not None:
+                    if stop_event.wait(wait_time):
+                        return None
+                else:
+                    time.sleep(wait_time)
+
+            # Nach dem Warten erneut Cooldown und Sliding Window strikt prüfen
+            now = time.monotonic()
+            if now < _ITUNES_COOLDOWN_UNTIL:
+                if log_cb:
+                    remaining = max(1, int(_ITUNES_COOLDOWN_UNTIL - now))
+                    log_cb(f"iTunes pausiert (noch ~{remaining}s) – nutze Tag-Daten.")
+                return None
+
+            _prune_window(now, self.WINDOW_SECONDS)
+            if len(_ITUNES_REQUEST_TIMESTAMPS) >= self.MAX_REQUESTS_PER_WINDOW:
+                if log_cb:
+                    log_cb("iTunes-Limit erreicht (20/Min.) – nutze Tag-Daten.")
+                return None
+
+            _ITUNES_REQUEST_TIMESTAMPS.append(now)
+            try:
+                response = self._session.get(
+                    self.ENDPOINT,
+                    params=params,
+                    headers=headers,
+                    timeout=self.REQUEST_TIMEOUT_SECONDS,
+                )
+            except requests.RequestException as e:
+                if log_cb:
+                    log_cb(f"iTunes nicht erreichbar ({e.__class__.__name__}) – nutze Tag-Daten.")
+                return None
+            finally:
+                _ITUNES_LAST_REQUEST_END_TS = time.monotonic()
+
             if response.status_code in (403, 429, 503):
                 retry_after = (getattr(response, "headers", None) or {}).get("Retry-After")
                 cooldown = _parse_retry_after(retry_after, default_seconds=self.RATE_LIMIT_COOLDOWN_SECONDS)
-                with _ITUNES_RATE_LOCK:
-                    _ITUNES_COOLDOWN_UNTIL = time.monotonic() + cooldown
+                _ITUNES_COOLDOWN_UNTIL = time.monotonic() + cooldown
                 if log_cb:
                     log_cb(
                         f"iTunes Rate-Limit/Überlastung (HTTP {response.status_code}) "
@@ -151,16 +190,13 @@ class ITunesClient:
                 if log_cb:
                     log_cb(f"iTunes Hinweis: HTTP {response.status_code} – nutze Tag-Daten.")
                 return None
-            data = response.json()
+            try:
+                data = response.json()
+            except ValueError:
+                if log_cb:
+                    log_cb("iTunes Hinweis: Ungültige Antwort – nutze Tag-Daten.")
+                return None
             return data.get("results") or []
-        except requests.RequestException as e:
-            if log_cb:
-                log_cb(f"iTunes nicht erreichbar ({e.__class__.__name__}) – nutze Tag-Daten.")
-            return None
-        except ValueError:
-            if log_cb:
-                log_cb("iTunes Hinweis: Ungültige Antwort – nutze Tag-Daten.")
-            return None
 
     def _extract_match(
         self,

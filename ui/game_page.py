@@ -140,18 +140,11 @@ class GamePage(QWidget):
 
     def show_solution_card(self, track: TrackInfo):
         self.set_revealed(True)
-        safe_artist = html.escape(track.artist or "Unbekannt")
+        safe_artist = html.escape(track.display_artist or "Unbekannt")
+        safe_album = html.escape(track.display_album or "Unbekannt")
         safe_title = html.escape(track.title or "Unbekannt")
         year_val = track.display_year
         safe_year = html.escape(str(year_val)) if year_val is not None else "—"
-        safe_album = html.escape(track.album) if track.album else ""
-
-        album_html = ""
-        if safe_album and track.album.strip().lower() != (track.title or "").strip().lower():
-            album_html = (
-                f"<div style='margin-top:12px; font-size:13px; color:#9CA3AF;'>"
-                f"Album: {safe_album}</div>"
-            )
 
         if track.year_source == "musicbrainz":
             if track.tag_year is not None and track.original_year != track.tag_year:
@@ -166,16 +159,29 @@ class GamePage(QWidget):
             source_text = "Kein Erscheinungsjahr in Metadaten"
             source_color = "#6B7280"
 
+        if track.metadata_from_musicbrainz:
+            source_text += "  •  Sampler-Infos via MusicBrainz"
+            source_color = "#22C55E"
+
         self.result_label.setText(
             "<div style='text-align:center;'>"
-            f"<div style='font-size:38px; font-weight:800; color:#E5A00D; letter-spacing:1px;'>"
+            f"<div style='font-size:40px; font-weight:800; color:#E5A00D; letter-spacing:1px;'>"
             f"{safe_year}</div>"
             f"<div style='margin-top:4px; font-size:11px; color:{source_color}; font-weight:600;'>"
             f"{html.escape(source_text)}</div>"
-            f"<div style='margin-top:14px; font-size:22px; font-weight:700; color:#F3F4F6;'>"
-            f"{safe_title}</div>"
-            f"<div style='margin-top:8px; font-size:16px; font-weight:500; color:#D1D5DB;'>"
-            f"{safe_artist}</div>"
-            f"{album_html}"
+            "<table align='center' cellspacing='0' cellpadding='5' style='margin-top:20px; text-align:left;'>"
+            "<tr>"
+            "<td style='color:#9CA3AF; font-size:13px; font-weight:600; padding-right:12px;'>Band:</td>"
+            f"<td style='color:#F3F4F6; font-size:17px; font-weight:700;'>{safe_artist}</td>"
+            "</tr>"
+            "<tr>"
+            "<td style='color:#9CA3AF; font-size:13px; font-weight:600; padding-right:12px;'>Album:</td>"
+            f"<td style='color:#D1D5DB; font-size:15px; font-weight:500;'>{safe_album}</td>"
+            "</tr>"
+            "<tr>"
+            "<td style='color:#9CA3AF; font-size:13px; font-weight:600; padding-right:12px;'>Track:</td>"
+            f"<td style='color:#F3F4F6; font-size:16px; font-weight:600;'>{safe_title}</td>"
+            "</tr>"
+            "</table>"
             "</div>"
         )

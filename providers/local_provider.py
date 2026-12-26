@@ -5,7 +5,7 @@ from typing import List, Optional, Tuple
 
 from mutagen import File as MutagenFile
 
-from core.models import MusicLibrary, TrackInfo
+from core.models import MusicLibrary, TrackInfo, is_placeholder_album, is_sampler_track
 from providers.base import MusicProvider
 
 SUPPORTED_EXTENSIONS = {".mp3", ".flac", ".m4a", ".ogg", ".wav"}
@@ -53,11 +53,12 @@ def _fallback_from_filename(file_path: str) -> Tuple[str, str]:
     return "Unbekannt", stem or os.path.basename(file_path)
 
 
-def _read_audio_tags(file_path: str) -> Tuple[str, str, str, Optional[int]]:
-    """Liest Interpret, Titel, Album und Jahr via mutagen (easy + Raw-Fallback)."""
+def _read_audio_tags(file_path: str) -> Tuple[str, str, str, str, Optional[int], bool]:
+    """Liest Interpret, Album-Interpret, Titel, Album, Jahr und Sampler-Flag via mutagen."""
     title = ""
     artist = ""
-    album = ""
+    album_artist = ""
+    raw_album = ""
     year: Optional[int] = None
 
     # 1. Versuch: einheitliche Easy-Tags
@@ -66,8 +67,9 @@ def _read_audio_tags(file_path: str) -> Tuple[str, str, str, Optional[int]]:
         if audio_easy is not None and audio_easy.tags:
             tags = audio_easy.tags
             title = _extract_first_str(tags.get("title"))
-            artist = _extract_first_str(tags.get("artist")) or _extract_first_str(tags.get("albumartist"))
-            album = _extract_first_str(tags.get("album"))
+            artist = _extract_first_str(tags.get("artist"))
+            album_artist = _extract_first_str(tags.get("albumartist"))
+            raw_album = _extract_first_str(tags.get("album"))
             for key in ("originaldate", "originalyear", "date", "year"):
                 year = _parse_year(tags.get(key))
                 if year is not None:
@@ -76,7 +78,7 @@ def _read_audio_tags(file_path: str) -> Tuple[str, str, str, Optional[int]]:
         pass
 
     # 2. Fallback: Format-spezifische Raw-Tags (z. B. WAV-ID3, MP4-Atoms, ältere ID3-Frames)
-    if not title or not artist or not album or year is None:
+    if not title or not artist or not album_artist or not raw_album or year is None:
         try:
             audio_raw = MutagenFile(file_path)
             if audio_raw is not None and audio_raw.tags:
@@ -87,14 +89,19 @@ def _read_audio_tags(file_path: str) -> Tuple[str, str, str, Optional[int]]:
                         if title:
                             break
                 if not artist:
-                    for key in ("TPE1", "TPE2", "\xa9ART", "aART", "artist", "ARTIST"):
+                    for key in ("TPE1", "\xa9ART", "artist", "ARTIST"):
                         artist = _extract_first_str(tags.get(key))
                         if artist:
                             break
-                if not album:
+                if not album_artist:
+                    for key in ("TPE2", "aART", "albumartist", "ALBUMARTIST"):
+                        album_artist = _extract_first_str(tags.get(key))
+                        if album_artist:
+                            break
+                if not raw_album:
                     for key in ("TALB", "\xa9alb", "album", "ALBUM"):
-                        album = _extract_first_str(tags.get(key))
-                        if album:
+                        raw_album = _extract_first_str(tags.get(key))
+                        if raw_album:
                             break
                 if year is None:
                     for key in ("TDOR", "TORY", "TDRC", "TYER", "\xa9day", "date", "DATE", "year", "YEAR"):
@@ -104,13 +111,18 @@ def _read_audio_tags(file_path: str) -> Tuple[str, str, str, Optional[int]]:
         except Exception:
             pass
 
+    if not artist and album_artist:
+        artist = album_artist
+
     fb_artist, fb_title = _fallback_from_filename(file_path)
     if not artist:
         artist = fb_artist
     if not title:
         title = fb_title
 
-    return artist, title, album, year
+    album = "" if is_placeholder_album(raw_album) else raw_album
+    sampler = is_sampler_track(album_artist, artist, raw_album)
+    return artist, album_artist, title, album, year, sampler
 
 
 class LocalFolderProvider(MusicProvider):
@@ -128,13 +140,15 @@ class LocalFolderProvider(MusicProvider):
                 if ext not in SUPPORTED_EXTENSIONS:
                     continue
                 abs_path = os.path.abspath(os.path.join(dirpath, filename))
-                artist, title, album, tag_year = _read_audio_tags(abs_path)
+                artist, album_artist, title, album, tag_year, sampler = _read_audio_tags(abs_path)
                 tracks.append(
                     TrackInfo(
                         id=abs_path,
                         title=title,
                         artist=artist,
                         album=album,
+                        album_artist=album_artist,
+                        is_sampler=sampler,
                         tag_year=tag_year,
                         year_source="tag" if tag_year is not None else "unknown",
                         file_path=abs_path,

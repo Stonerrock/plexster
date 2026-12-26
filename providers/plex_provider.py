@@ -3,7 +3,14 @@ from typing import Callable, List, Optional
 from plexapi.myplex import MyPlexAccount
 from plexapi.server import PlexServer
 
-from core.models import MusicLibrary, PlayerDevice, TrackInfo
+from core.models import (
+    MusicLibrary,
+    PlayerDevice,
+    TrackInfo,
+    is_placeholder_album,
+    is_placeholder_artist,
+    is_sampler_track,
+)
 from providers.base import MusicProvider
 
 
@@ -99,6 +106,24 @@ class PlexProvider(MusicProvider):
 
         return devices
 
+    @staticmethod
+    def _extract_track_metadata(data: dict) -> tuple[str, str, str, bool]:
+        """Ermittelt (artist, album_artist, album, is_sampler) aus Plex-__dict__."""
+        album_artist = (data.get("grandparentTitle") or "").strip()
+        track_artist = (data.get("originalTitle") or "").strip()
+
+        if track_artist and not is_placeholder_artist(track_artist):
+            artist = track_artist
+        elif album_artist:
+            artist = album_artist
+        else:
+            artist = "Unbekannt"
+
+        raw_album = (data.get("parentTitle") or "").strip()
+        album = "" if is_placeholder_album(raw_album) else raw_album
+        sampler = is_sampler_track(album_artist, artist, raw_album)
+        return artist, album_artist, album, sampler
+
     def scan_tracks(self, library: MusicLibrary) -> List[TrackInfo]:
         raw_tracks = library.raw_obj.searchTracks()
         result: List[TrackInfo] = []
@@ -111,12 +136,16 @@ class PlexProvider(MusicProvider):
             except (TypeError, ValueError):
                 parsed_year = None
 
+            artist, album_artist, album, sampler = self._extract_track_metadata(data)
+
             result.append(
                 TrackInfo(
                     id=str(data.get("ratingKey", id(t))),
-                    title=data.get("title") or "Unbekannt",
-                    artist=data.get("grandparentTitle") or "Unbekannt",
-                    album=data.get("parentTitle") or "",
+                    title=(data.get("title") or "").strip() or "Unbekannt",
+                    artist=artist,
+                    album=album,
+                    album_artist=album_artist,
+                    is_sampler=sampler,
                     tag_year=parsed_year,
                     year_source="tag" if parsed_year is not None else "unknown",
                     source="plex",
@@ -133,9 +162,12 @@ class PlexProvider(MusicProvider):
         raw.reload()
 
         data = object.__getattribute__(raw, "__dict__")
-        track.artist = data.get("grandparentTitle") or track.artist or "Unbekannt"
-        track.title = data.get("title") or track.title or "Unbekannt"
-        track.album = data.get("parentTitle") or track.album or ""
+        artist, album_artist, album, sampler = self._extract_track_metadata(data)
+        track.artist = artist
+        track.album_artist = album_artist
+        track.album = album
+        track.is_sampler = sampler
+        track.title = (data.get("title") or "").strip() or track.title or "Unbekannt"
 
         year = data.get("year")
         if not year:

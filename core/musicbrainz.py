@@ -1,12 +1,13 @@
 import re
 import threading
 import time
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Callable, Dict, Optional, Tuple
 
 import requests
 
-from core.models import TrackInfo
+from core.models import TrackInfo, is_placeholder_artist
 
 _YEAR_RE = re.compile(r"\b(19\d{2}|20\d{2})\b")
 
@@ -26,6 +27,15 @@ _DASH_SUFFIX_RE = re.compile(
     re.IGNORECASE,
 )
 _NON_ALNUM_RE = re.compile(r"[^\w\s]", re.UNICODE)
+
+
+@dataclass
+class MusicBrainzMatch:
+    """Gefundene Original-Metadaten eines Tracks aus MusicBrainz."""
+
+    year: Optional[int] = None
+    artist: Optional[str] = None
+    album: Optional[str] = None
 
 
 def clean_title_for_search(title: str) -> str:
@@ -58,6 +68,21 @@ def _escape_lucene(value: str) -> str:
     return value.replace("\\", "\\\\").replace('"', '\\"')
 
 
+def _format_artist_credit(recording: dict) -> Optional[str]:
+    credits = recording.get("artist-credit") or []
+    parts = []
+    for entry in credits:
+        if isinstance(entry, dict):
+            name = entry.get("name") or (entry.get("artist") or {}).get("name") or ""
+            joinphrase = entry.get("joinphrase") or ""
+            if name:
+                parts.append(f"{name}{joinphrase}")
+        elif isinstance(entry, str):
+            parts.append(entry)
+    result = "".join(parts).strip()
+    return result or None
+
+
 def _artist_matches(query_artist: str, recording: dict) -> bool:
     """Prüft, ob der Interpret des Treffers plausibel zum gesuchten Interpreten passt."""
     norm_query = _normalize_text(query_artist)
@@ -65,24 +90,14 @@ def _artist_matches(query_artist: str, recording: dict) -> bool:
         return False
     query_tokens = set(norm_query.split())
 
-    credits = recording.get("artist-credit") or []
-    credit_names = []
-    for entry in credits:
-        if isinstance(entry, dict):
-            name = entry.get("name") or (entry.get("artist") or {}).get("name") or ""
-            if name:
-                credit_names.append(name)
-        elif isinstance(entry, str):
-            credit_names.append(entry)
-
-    combined = _normalize_text(" ".join(credit_names))
+    credit_str = _format_artist_credit(recording) or ""
+    combined = _normalize_text(credit_str)
     if not combined:
         return False
     if norm_query == combined or norm_query in combined or combined in norm_query:
         return True
 
     credit_tokens = set(combined.split())
-    # Ignoriere kurze Füllwörter bei der Überschneidung
     meaningful_query = {t for t in query_tokens if len(t) > 1 and t not in {"the", "and", "feat", "ft"}}
     meaningful_credit = {t for t in credit_tokens if len(t) > 1 and t not in {"the", "and", "feat", "ft"}}
     if not meaningful_query or not meaningful_credit:
@@ -93,19 +108,20 @@ def _artist_matches(query_artist: str, recording: dict) -> bool:
 
 
 class MusicBrainzClient:
-    """Abfrage des frühesten Original-Erscheinungsjahres über die MusicBrainz API."""
+    """Abfrage von Originaljahr, Band und Original-Album über die MusicBrainz API."""
 
     USER_AGENT = "Plexster/1.1 (https://github.com/Stonerrock/plexster)"
     ENDPOINT = "https://musicbrainz.org/ws/2/recording/"
     MIN_INTERVAL_SECONDS = 1.1
     REQUEST_TIMEOUT_SECONDS = 6.0
     MIN_SCORE = 80
+    MIN_SCORE_NO_ARTIST = 90
 
     def __init__(self, session: Optional[requests.Session] = None):
         self._session = session or requests.Session()
         self._lock = threading.Lock()
         self._last_request_ts = 0.0
-        self._cache: Dict[Tuple[str, str], Optional[int]] = {}
+        self._cache: Dict[Tuple[str, str, Optional[int]], Optional[MusicBrainzMatch]] = {}
 
     def _wait_rate_limit(self, stop_event: Optional[threading.Event]) -> bool:
         """Wartet thread-sicher bis zum nächsten erlaubten Request (<= 1/Sek.)."""
@@ -124,15 +140,13 @@ class MusicBrainzClient:
 
     def _query_recordings(
         self,
-        artist: str,
-        title: str,
+        query: str,
         stop_event: Optional[threading.Event],
         log_cb: Optional[Callable[[str], None]],
     ) -> Optional[list]:
         if not self._wait_rate_limit(stop_event):
             return None
 
-        query = f'artist:"{_escape_lucene(artist)}" AND recording:"{_escape_lucene(title)}"'
         params = {
             "query": query,
             "fmt": "json",
@@ -151,36 +165,43 @@ class MusicBrainzClient:
             )
             if response.status_code != 200:
                 if log_cb:
-                    log_cb(f"MusicBrainz Hinweis: HTTP {response.status_code} – nutze Tag-Jahr.")
+                    log_cb(f"MusicBrainz Hinweis: HTTP {response.status_code} – nutze Tag-Daten.")
                 return None
             data = response.json()
             return data.get("recordings") or []
         except requests.RequestException as e:
             if log_cb:
-                log_cb(f"MusicBrainz nicht erreichbar ({e.__class__.__name__}) – nutze Tag-Jahr.")
+                log_cb(f"MusicBrainz nicht erreichbar ({e.__class__.__name__}) – nutze Tag-Daten.")
             return None
         except ValueError:
             if log_cb:
-                log_cb("MusicBrainz Hinweis: Ungültige Antwort – nutze Tag-Jahr.")
+                log_cb("MusicBrainz Hinweis: Ungültige Antwort – nutze Tag-Daten.")
             return None
 
-    def _earliest_year_from_recordings(self, artist: str, recordings: list) -> Optional[int]:
+    def _extract_match(self, artist_query: Optional[str], recordings: list) -> Optional[MusicBrainzMatch]:
         max_year = datetime.now().year
+        min_score = self.MIN_SCORE if artist_query else self.MIN_SCORE_NO_ARTIST
+
+        matched_recs = []
         years = []
+        # Kandidaten-Tupel: (priorität, jahr, album_titel)
+        album_candidates = []
 
         for rec in recordings:
             try:
                 score = int(rec.get("score", 0))
             except (TypeError, ValueError):
                 score = 0
-            if score < self.MIN_SCORE:
+            if score < min_score:
                 continue
-            if not _artist_matches(artist, rec):
+            if artist_query and not _artist_matches(artist_query, rec):
                 continue
 
             rec_year = _extract_year(rec.get("first-release-date"), max_year)
             if rec_year is not None:
                 years.append(rec_year)
+
+            matched_recs.append((score, rec_year or 9999, rec))
 
             for rel in rec.get("releases") or []:
                 status = str(rel.get("status", "")).lower()
@@ -190,7 +211,101 @@ class MusicBrainzClient:
                 if rel_year is not None:
                     years.append(rel_year)
 
-        return min(years) if years else None
+                rel_title = (rel.get("title") or "").strip()
+                if not rel_title:
+                    continue
+                rg = rel.get("release-group") or {}
+                primary = str(rg.get("primary-type", "")).lower()
+                secondary = [str(s).lower() for s in (rg.get("secondary-types") or [])]
+                is_compilation = "compilation" in secondary
+
+                if status == "official" and primary == "album" and not is_compilation:
+                    prio = 0
+                elif status == "official" and not is_compilation:
+                    prio = 1
+                else:
+                    prio = 2
+
+                album_candidates.append((prio, rel_year or 9999, rel_title))
+
+        if not matched_recs:
+            return None
+
+        # Besten Künstler vom höchsten Score (bei Gleichstand frühestes Jahr) wählen
+        matched_recs.sort(key=lambda item: (-item[0], item[1]))
+        best_artist = None
+        for _score, _yr, rec in matched_recs:
+            candidate_artist = _format_artist_credit(rec)
+            if candidate_artist and not is_placeholder_artist(candidate_artist):
+                best_artist = candidate_artist
+                break
+
+        best_album = None
+        if album_candidates:
+            album_candidates.sort(key=lambda item: (item[0], item[1]))
+            best_album = album_candidates[0][2]
+
+        earliest_year = min(years) if years else None
+        if earliest_year is None and best_artist is None and best_album is None:
+            return None
+        return MusicBrainzMatch(year=earliest_year, artist=best_artist, album=best_album)
+
+    def lookup_track_info(
+        self,
+        artist: str,
+        title: str,
+        tag_year: Optional[int] = None,
+        stop_event: Optional[threading.Event] = None,
+        log_cb: Optional[Callable[[str], None]] = None,
+    ) -> Optional[MusicBrainzMatch]:
+        """Sucht Originaljahr, Interpret und Album mit Cache und Rate-Limit."""
+        artist_clean = (artist or "").strip()
+        title_clean = (title or "").strip()
+        if not title_clean:
+            return None
+
+        has_real_artist = bool(artist_clean) and not is_placeholder_artist(artist_clean)
+        cleaned_title = clean_title_for_search(title_clean)
+        cache_artist = _normalize_text(artist_clean) if has_real_artist else ""
+        cache_year = tag_year if not has_real_artist else None
+        cache_key = (cache_artist, _normalize_text(cleaned_title), cache_year)
+
+        with self._lock:
+            if cache_key in self._cache:
+                return self._cache[cache_key]
+
+        if has_real_artist:
+            query = f'artist:"{_escape_lucene(artist_clean)}" AND recording:"{_escape_lucene(cleaned_title)}"'
+            recordings = self._query_recordings(query, stop_event, log_cb)
+            if recordings is None:
+                return None
+            match = self._extract_match(artist_clean, recordings)
+
+            if match is None and cleaned_title != title_clean and (stop_event is None or not stop_event.is_set()):
+                fallback_q = f'artist:"{_escape_lucene(artist_clean)}" AND recording:"{_escape_lucene(title_clean)}"'
+                fallback_recs = self._query_recordings(fallback_q, stop_event, log_cb)
+                if fallback_recs is not None:
+                    match = self._extract_match(artist_clean, fallback_recs)
+        else:
+            # Sampler ohne echten Interpreten (z. B. Various Artists ohne originalTitle)
+            if tag_year is not None:
+                query = f'recording:"{_escape_lucene(cleaned_title)}" AND date:{tag_year}*'
+            else:
+                query = f'recording:"{_escape_lucene(cleaned_title)}"'
+            recordings = self._query_recordings(query, stop_event, log_cb)
+            if recordings is None:
+                return None
+            match = self._extract_match(None, recordings)
+
+            if match is None and tag_year is not None and (stop_event is None or not stop_event.is_set()):
+                fallback_q = f'recording:"{_escape_lucene(cleaned_title)}"'
+                fallback_recs = self._query_recordings(fallback_q, stop_event, log_cb)
+                if fallback_recs is not None:
+                    match = self._extract_match(None, fallback_recs)
+
+        with self._lock:
+            self._cache[cache_key] = match
+        return match
 
     def lookup_original_year(
         self,
@@ -199,58 +314,51 @@ class MusicBrainzClient:
         stop_event: Optional[threading.Event] = None,
         log_cb: Optional[Callable[[str], None]] = None,
     ) -> Optional[int]:
-        """Sucht das früheste Erstveröffentlichungsjahr mit Cache und Rate-Limit."""
-        artist_clean = (artist or "").strip()
-        title_clean = (title or "").strip()
-        if not artist_clean or not title_clean or artist_clean.lower() == "unbekannt":
-            return None
-
-        cleaned_title = clean_title_for_search(title_clean)
-        cache_key = (_normalize_text(artist_clean), _normalize_text(cleaned_title))
-        with self._lock:
-            if cache_key in self._cache:
-                return self._cache[cache_key]
-
-        recordings = self._query_recordings(artist_clean, cleaned_title, stop_event, log_cb)
-        if recordings is None:
-            # Bei Abbruch oder Netzwerkfehler nicht dauerhaft negativ cachen
-            return None
-
-        year = self._earliest_year_from_recordings(artist_clean, recordings)
-
-        # Falls der bereinigte Titel keinen Treffer lieferte, Originaltitel als Fallback testen
-        if year is None and cleaned_title != title_clean and (stop_event is None or not stop_event.is_set()):
-            fallback_recordings = self._query_recordings(artist_clean, title_clean, stop_event, log_cb)
-            if fallback_recordings is not None:
-                year = self._earliest_year_from_recordings(artist_clean, fallback_recordings)
-
-        with self._lock:
-            self._cache[cache_key] = year
-        return year
+        match = self.lookup_track_info(artist, title, stop_event=stop_event, log_cb=log_cb)
+        return match.year if match else None
 
     def enrich_track(
         self,
         track: TrackInfo,
         stop_event: Optional[threading.Event] = None,
         log_cb: Optional[Callable[[str], None]] = None,
+        update_year: bool = True,
+        update_sampler_metadata: bool = True,
     ) -> TrackInfo:
-        """Reichert einen Track mit dem Originaljahr aus MusicBrainz an, sofern plausibel älter."""
-        mb_year = self.lookup_original_year(
+        """Reichert einen Track mit Originaljahr und bei Samplern auch Band/Album an."""
+        match = self.lookup_track_info(
             track.artist,
             track.title,
+            tag_year=track.tag_year,
             stop_event=stop_event,
             log_cb=log_cb,
         )
-        if mb_year is not None and (track.tag_year is None or mb_year < track.tag_year):
-            track.original_year = mb_year
+        if match is None:
+            track.year_source = "tag" if track.tag_year is not None else "unknown"
+            return track
+
+        notes = []
+        if update_year and match.year is not None and (track.tag_year is None or match.year < track.tag_year):
+            track.original_year = match.year
             track.year_source = "musicbrainz"
-            if log_cb:
-                if track.tag_year is not None:
-                    log_cb(
-                        f"MusicBrainz: '{track.title}' → Originaljahr {mb_year} (Tag: {track.tag_year})"
-                    )
-                else:
-                    log_cb(f"MusicBrainz: '{track.title}' → Jahr {mb_year} ergänzt")
+            if track.tag_year is not None:
+                notes.append(f"Jahr {match.year} (Tag: {track.tag_year})")
+            else:
+                notes.append(f"Jahr {match.year}")
         else:
             track.year_source = "tag" if track.tag_year is not None else "unknown"
+
+        if update_sampler_metadata and track.is_sampler:
+            if is_placeholder_artist(track.artist) and match.artist:
+                track.original_artist = match.artist
+                track.metadata_from_musicbrainz = True
+                notes.append(f"Band: {match.artist}")
+            if match.album:
+                track.original_album = match.album
+                track.metadata_from_musicbrainz = True
+                notes.append(f"Album: {match.album}")
+
+        if notes and log_cb:
+            log_cb(f"MusicBrainz: '{track.title}' → " + ", ".join(notes))
+
         return track

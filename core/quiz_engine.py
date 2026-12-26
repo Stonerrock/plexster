@@ -119,11 +119,13 @@ class QuizEngine:
                         if stop_event.is_set():
                             return
 
-                        if musicbrainz_enabled:
+                        if musicbrainz_enabled or track.is_sampler:
                             self.mb_client.enrich_track(
                                 track,
                                 stop_event=stop_event,
                                 log_cb=self.callbacks.on_log,
+                                update_year=True,
+                                update_sampler_metadata=track.is_sampler,
                             )
                             if stop_event.is_set():
                                 return

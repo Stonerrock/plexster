@@ -1,0 +1,5 @@
+{
+  "url": "http://localhost:32400",
+  "token": "DEIN-PLEX-TOKEN-HIER",
+  "queue_size": 3
+}

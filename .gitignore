@@ -1,0 +1,28 @@
+# Lokale Konfiguration & Zugangsdaten (NICHT committen!)
+config.json
+*.local.json
+.env
+.env.*
+!.env.example
+
+# Virtuelle Umgebungen
+.venv/
+venv/
+env/
+
+# Python-Cache & Bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Build- und Distribution-Artefakte
+build/
+dist/
+*.egg-info/
+
+# IDE- und Systemdateien
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log

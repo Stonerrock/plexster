@@ -1,5 +1,8 @@
 {
   "url": "http://localhost:32400",
   "token": "DEIN-PLEX-TOKEN-HIER",
-  "queue_size": 3
+  "queue_size": 3,
+  "source_mode": "plex",
+  "local_folder": "",
+  "musicbrainz_enabled": false
 }

@@ -3,7 +3,7 @@
 
 a = Analysis(
     ['plexster.py'],
-    pathex=[],
+    pathex=['.'],
     binaries=[],
     datas=[],
     hiddenimports=[],

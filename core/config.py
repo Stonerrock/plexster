@@ -1,0 +1,97 @@
+import json
+import os
+import sys
+from dataclasses import dataclass
+from typing import Optional, Tuple
+
+
+DEFAULT_URL = "http://localhost:32400"
+DEFAULT_QUEUE_SIZE = 3
+MIN_QUEUE_SIZE = 1
+MAX_QUEUE_SIZE = 10
+
+
+def get_base_dir() -> str:
+    """Gibt das Basisverzeichnis zurück (funktioniert auch als PyInstaller-EXE)."""
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(sys.executable)
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+CONFIG_FILE = os.path.join(get_base_dir(), "config.json")
+
+
+def clamp_queue_size(value) -> int:
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError):
+        return DEFAULT_QUEUE_SIZE
+    return max(MIN_QUEUE_SIZE, min(MAX_QUEUE_SIZE, parsed))
+
+
+@dataclass
+class AppConfig:
+    """Persistente App-Konfiguration (ohne GUI-Abhängigkeiten)."""
+
+    url: str = DEFAULT_URL
+    token: str = ""
+    queue_size: int = DEFAULT_QUEUE_SIZE
+    source_mode: str = "plex"  # "plex" | "local"
+    local_folder: str = ""
+    musicbrainz_enabled: bool = False
+
+
+def load_config(path: Optional[str] = None) -> Tuple[AppConfig, Optional[str]]:
+    """Lädt config.json abwärtskompatibel (mit Fallback auf PLEX_URL / PLEX_TOKEN)."""
+    target_path = path if path is not None else CONFIG_FILE
+    cfg = AppConfig()
+    error: Optional[str] = None
+
+    raw = {}
+    if os.path.exists(target_path):
+        try:
+            with open(target_path, "r", encoding="utf-8") as f:
+                loaded = json.load(f)
+            if isinstance(loaded, dict):
+                raw = loaded
+        except Exception as e:
+            error = f"Konfiguration konnte nicht gelesen werden: {e}"
+
+    url = str(raw.get("url", "")).strip()
+    token = str(raw.get("token", "")).strip()
+
+    if not url:
+        url = os.environ.get("PLEX_URL", "").strip() or DEFAULT_URL
+    if not token:
+        token = os.environ.get("PLEX_TOKEN", "").strip()
+
+    source_mode = str(raw.get("source_mode", "plex")).strip().lower()
+    if source_mode not in ("plex", "local"):
+        source_mode = "plex"
+
+    cfg.url = url
+    cfg.token = token
+    cfg.queue_size = clamp_queue_size(raw.get("queue_size", DEFAULT_QUEUE_SIZE))
+    cfg.source_mode = source_mode
+    cfg.local_folder = str(raw.get("local_folder", "")).strip()
+    cfg.musicbrainz_enabled = bool(raw.get("musicbrainz_enabled", False))
+    return cfg, error
+
+
+def save_config(cfg: AppConfig, path: Optional[str] = None) -> Optional[str]:
+    """Speichert die Konfiguration formatiert als UTF-8 JSON."""
+    target_path = path if path is not None else CONFIG_FILE
+    payload = {
+        "url": cfg.url.strip(),
+        "token": cfg.token.strip(),
+        "queue_size": clamp_queue_size(cfg.queue_size),
+        "source_mode": cfg.source_mode if cfg.source_mode in ("plex", "local") else "plex",
+        "local_folder": cfg.local_folder.strip(),
+        "musicbrainz_enabled": bool(cfg.musicbrainz_enabled),
+    }
+    try:
+        with open(target_path, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2)
+        return None
+    except Exception as e:
+        return f"Konfiguration konnte nicht gespeichert werden: {e}"

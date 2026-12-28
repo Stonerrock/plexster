@@ -273,4 +273,17 @@ STRINGS = {
     "error.folder_not_found": "Ordner nicht gefunden: {path}",
     "error.audio_not_found": "Audiodatei nicht gefunden: {path}",
     "error.no_playable_source": "Keine abspielbare Quelle (Stream-URL/Dateipfad) vorhanden.",
+
+    # Web-UI / PWA
+    "device.this_browser": "Dieser Browser / Handy",
+    "game.status.playing_browser": "♪ Läuft in diesem Browser...",
+    "web.audio_autoplay_hint": "Falls dein Browser Autoplay blockiert, tippe kurz auf Play im Audio-Player.",
+    "web.folder_browse_title": "Ordner auf dem Server auswählen",
+    "web.folder_select_current": "Diesen Ordner wählen",
+    "web.folder_parent": "⬆ Eine Ebene hoch",
+    "web.folder_empty": "Keine Unterordner vorhanden.",
+    "web.token_saved_placeholder": "Gespeichert (leer lassen zum Beibehalten)",
+    "web.pwa_hint": "Tipp: Im Handy-Browser über „Zum Home-Bildschirm“ als App installieren.",
+    "web.queue_size_label": "Puffergröße",
+    "web.close_btn": "Schließen",
 }

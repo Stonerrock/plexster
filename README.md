@@ -44,8 +44,16 @@
 
 ```text
 plexster/
-├── plexster.py              # Slim entry point
-├── core/                    # GUI-independent core logic (mobile-ready)
+├── plexster.py              # Desktop entry point (PySide6)
+├── plexster_web.py          # Web UI / PWA entry point (FastAPI + Uvicorn)
+├── plexster.spec            # Slimmed PyInstaller spec for Windows EXE
+├── requirements.txt         # Desktop dependencies
+├── requirements-web.txt     # Lightweight web server dependencies (no PySide6)
+├── Dockerfile               # Docker image for the Web UI / PWA
+├── docker-compose.yml       # Ready-to-use Docker / Portainer setup
+├── deploy/
+│   └── lxc/                 # Proxmox LXC installer & systemd unit (no Docker)
+├── core/                    # GUI-independent core logic
 │   ├── i18n.py              # Translation helper & system language detection
 │   ├── locales/             # Translation catalogs (de.py, en.py)
 │   ├── config.py            # config.json load/save + env fallback
@@ -58,6 +66,10 @@ plexster/
 │   ├── base.py              # Abstract MusicProvider interface
 │   ├── plex_provider.py     # Plex PIN login, account servers, libraries & clients
 │   └── local_provider.py    # Recursive local folder scanner via mutagen
+├── web/                     # FastAPI Web UI / PWA (mobile & desktop browsers)
+│   ├── app.py               # REST API, audio proxy & static PWA routes
+│   ├── service.py           # Thread-safe QuizEngine wrapper & PIN login flow
+│   └── static/              # Dark-mode responsive HTML/CSS/JS, icon & manifest
 └── ui/                      # PySide6 desktop UI
     ├── main_window.py       # Main window wiring UI, playback & QuizEngine
     ├── settings_page.py     # Start screen (source, quiz options, loading & log)
@@ -172,9 +184,67 @@ python plexster.py
 
 ---
 
+## Web UI / PWA (Proxmox, NAS & Mobile)
+
+In addition to the Windows desktop app, Plexster includes a lightweight **Web UI / PWA** (`plexster_web.py` + `web/`) reusing the exact same `core/` and `providers/` modules without `PySide6`.
+
+- Works on **iPhone, Android, tablets, and PC browsers** (add it to your home screen as a PWA).
+- Supports **in-browser audio playback** (local files & proxied Plex streams – your Plex token stays server-side) as well as **Sonos / Plex remote control**.
+- Includes the full DE/EN live language switch, Plex PIN login, server-side folder browser, online year lookup, and reveal card.
+
+### Option A: Proxmox LXC (without Docker – lowest resource footprint)
+
+Recommended LXC specs: **Debian 12** or **Ubuntu 22.04+**, `1 vCPU`, `512 MB RAM`, `2–4 GB` disk.
+
+Run inside the LXC shell to install (or update) Plexster as a `systemd` service:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Stonerrock/plexster/main/deploy/lxc/install-lxc.sh | sudo bash
+```
+
+Then open `http://<lxc-ip>:8080` in your browser.
+
+Useful commands:
+- Status: `systemctl status plexster-web`
+- Live logs: `journalctl -u plexster-web -f`
+- Config file: `/var/lib/plexster/config.json`
+- Env overrides (port, optional `PLEXSTER_MUSIC_ROOT`): `/etc/default/plexster`
+- Update: `sudo bash /opt/plexster/deploy/lxc/install-lxc.sh`
+
+*(Optional: Mount a NAS music folder into the LXC, e.g. `/mnt/music`, and uncomment `PLEXSTER_MUSIC_ROOT=/mnt/music` in `/etc/default/plexster`.)*
+
+### Option B: Docker / Portainer (Proxmox Docker VM or NAS)
+
+Multi-arch images (`linux/amd64`, `linux/arm64`) are published automatically to **GitHub Packages (GHCR)** on `v*` tag releases via [`.github/workflows/docker.yml`](.github/workflows/docker.yml).
+
+```yaml
+services:
+  plexster:
+    image: ghcr.io/stonerrock/plexster:latest
+    container_name: plexster
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/data
+      # Optional: mount your NAS/local music folder read-only
+      # - /path/to/your/music:/music:ro
+    environment:
+      - PLEXSTER_PORT=8080
+      - PLEXSTER_CONFIG_PATH=/data/config.json
+      - PLEXSTER_MUSIC_ROOT=/music
+      - TZ=Europe/Berlin
+    restart: unless-stopped
+```
+
+Start with `docker compose up -d` (or `docker compose up -d --build` to build locally from `Dockerfile`), then open `http://<host-ip>:8080`.
+
+> **PWA tip:** Modern mobile browsers offer full standalone PWA installation over **HTTPS** (e.g. via Nginx Proxy Manager, Caddy, or Traefik in front of port `8080`).
+
+---
+
 ## Optional: Build Windows Executable
 
-Pushing a version tag matching `v*` (e.g. `v1.2.0`) automatically builds `Plexster.exe`, packages a portable ZIP with checksums, and publishes a GitHub Release via [`.github/workflows/release.yml`](.github/workflows/release.yml).
+Pushing a version tag matching `v*` (e.g. `v1.2.0`) automatically builds the slimmed `Plexster.exe` (excluding unused Qt modules, plugins, and translations), packages a portable ZIP with checksums, and publishes a GitHub Release via [`.github/workflows/release.yml`](.github/workflows/release.yml).
 
 To build it locally instead:
 

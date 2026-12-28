@@ -1,0 +1,18 @@
+services:
+  plexster:
+    image: ghcr.io/stonerrock/plexster:latest
+    # Uncomment to build locally instead of pulling from GitHub Packages (GHCR):
+    # build: .
+    container_name: plexster
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/data
+      # Optional: mount your local/NAS music folder read-only for local mode
+      # - /path/to/your/music:/music:ro
+    environment:
+      - PLEXSTER_PORT=8080
+      - PLEXSTER_CONFIG_PATH=/data/config.json
+      - PLEXSTER_MUSIC_ROOT=/music
+      - TZ=Europe/Berlin
+    restart: unless-stopped

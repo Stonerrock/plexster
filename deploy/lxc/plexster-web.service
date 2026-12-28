@@ -1,0 +1,24 @@
+[Unit]
+Description=Plexster Web Music Quiz (PWA)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=plexster
+Group=plexster
+WorkingDirectory=/opt/plexster
+Environment=PLEXSTER_HOST=0.0.0.0
+Environment=PLEXSTER_PORT=8080
+Environment=PLEXSTER_CONFIG_PATH=/var/lib/plexster/config.json
+EnvironmentFile=-/etc/default/plexster
+ExecStart=/opt/plexster/.venv/bin/python /opt/plexster/plexster_web.py
+Restart=on-failure
+RestartSec=5
+
+# Basic hardening
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

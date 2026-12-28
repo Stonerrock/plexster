@@ -1,0 +1,17 @@
+{
+  "name": "Plexster",
+  "short_name": "Plexster",
+  "description": "Hitster-style music quiz for Plex Media Server and local music folders.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#121417",
+  "theme_color": "#E5A00D",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

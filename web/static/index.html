@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#121417" />
+  <title>Plexster</title>
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="apple-touch-icon" href="/icon.svg" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- ==================== START VIEW ==================== -->
+    <section id="startView" class="view">
+      <header class="app-header">
+        <div class="brand-block">
+          <h1 class="brand-title">PLEXSTER</h1>
+          <p id="appSubtitle" class="brand-subtitle"></p>
+        </div>
+        <div class="header-actions">
+          <span id="statusPill" class="pill pill-neutral"></span>
+          <button id="openSettingsBtn" type="button" class="btn btn-secondary btn-sm"></button>
+        </div>
+      </header>
+
+      <!-- 1 • SOURCE -->
+      <div class="card">
+        <div class="card-header">
+          <h2 id="sectionSourceTitle" class="section-title"></h2>
+        </div>
+
+        <div class="source-switcher" role="tablist">
+          <button id="tabPlexBtn" type="button" class="source-tab" role="tab"></button>
+          <button id="tabLocalBtn" type="button" class="source-tab" role="tab"></button>
+        </div>
+
+        <!-- Plex source panel -->
+        <div id="plexSourcePanel" class="source-panel">
+          <div class="row-between">
+            <span id="plexSummaryText" class="muted-text"></span>
+            <button id="connectStatusBtn" type="button" class="btn btn-sm"></button>
+          </div>
+        </div>
+
+        <!-- Local folder panel -->
+        <div id="localSourcePanel" class="source-panel hidden">
+          <label id="localFolderLabel" for="localFolderInput" class="field-label"></label>
+          <div class="input-action-row">
+            <input id="localFolderInput" type="text" class="text-input" readonly />
+            <button id="browseFolderBtn" type="button" class="btn btn-secondary btn-sm"></button>
+          </div>
+          <p id="localHintText" class="hint-text"></p>
+        </div>
+      </div>
+
+      <!-- 2 • QUIZ CONFIGURATION -->
+      <div class="card">
+        <div class="card-header">
+          <h2 id="sectionQuizTitle" class="section-title"></h2>
+          <button id="refreshListsBtn" type="button" class="btn btn-ghost btn-sm"></button>
+        </div>
+
+        <div id="libraryRow" class="field-group">
+          <div class="label-row">
+            <label id="libraryLabel" for="librarySelect" class="field-label"></label>
+            <span id="libraryLoadingBadge" class="loading-badge hidden"></span>
+          </div>
+          <select id="librarySelect" class="select-input"></select>
+        </div>
+
+        <div id="deviceRow" class="field-group">
+          <div class="label-row">
+            <label id="clientLabel" for="deviceSelect" class="field-label"></label>
+            <span id="deviceLoadingBadge" class="loading-badge hidden"></span>
+          </div>
+          <select id="deviceSelect" class="select-input"></select>
+        </div>
+
+        <div class="field-group">
+          <div class="label-row">
+            <label id="queueSizeLabel" for="queueSizeSelect" class="field-label"></label>
+          </div>
+          <select id="queueSizeSelect" class="select-input">
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="3" selected>3</option>
+            <option value="4">4</option>
+            <option value="5">5</option>
+            <option value="6">6</option>
+            <option value="7">7</option>
+            <option value="8">8</option>
+            <option value="9">9</option>
+            <option value="10">10</option>
+          </select>
+        </div>
+
+        <label class="checkbox-row">
+          <input id="onlineCheckInput" type="checkbox" class="checkbox-input" />
+          <span id="onlineCheckLabel"></span>
+        </label>
+      </div>
+
+      <div id="startErrorBanner" class="error-banner hidden"></div>
+
+      <button id="startQuizBtn" type="button" class="btn btn-primary btn-cta"></button>
+
+      <!-- Collapsible Activity Log -->
+      <details id="logDetails" class="card log-card">
+        <summary class="log-summary">
+          <span id="sectionLogTitle" class="section-title"></span>
+          <button id="clearLogBtn" type="button" class="btn btn-ghost btn-xs"></button>
+        </summary>
+        <div id="logContainer" class="log-box"></div>
+      </details>
+
+      <p id="pwaHintText" class="pwa-hint"></p>
+    </section>
+
+    <!-- ==================== GAME VIEW ==================== -->
+    <section id="gameView" class="view hidden">
+      <header class="game-header">
+        <span class="brand-title brand-title-sm">PLEXSTER</span>
+        <div class="game-badges">
+          <span id="roundBadge" class="pill pill-neutral"></span>
+          <span id="bufferBadge" class="pill pill-buffer"></span>
+        </div>
+      </header>
+
+      <p id="gamePlayerInfo" class="muted-text game-player-info"></p>
+      <div class="divider"></div>
+      <p id="gameStatusText" class="game-status"></p>
+
+      <div id="heroCard" class="hero-card">
+        <!-- Idle state -->
+        <div id="heroIdleState" class="hero-state">
+          <p id="heroIdleText" class="hero-idle-text"></p>
+        </div>
+
+        <!-- Mystery state -->
+        <div id="heroMysteryState" class="hero-state hidden">
+          <div class="mystery-note" aria-hidden="true">♪</div>
+          <p id="heroMysteryTitle" class="hero-mystery-title"></p>
+          <p id="heroMysteryHint" class="hero-mystery-hint"></p>
+        </div>
+
+        <!-- Revealed state -->
+        <div id="heroRevealState" class="hero-state hidden">
+          <div id="revealYear" class="reveal-year"></div>
+          <div id="revealYearSource" class="reveal-year-source"></div>
+          <div class="reveal-details">
+            <div class="reveal-row">
+              <span id="revealBandLabel" class="reveal-meta"></span>
+              <span id="revealBandValue" class="reveal-meta"></span>
+            </div>
+            <div class="reveal-row">
+              <span id="revealAlbumLabel" class="reveal-meta"></span>
+              <span id="revealAlbumValue" class="reveal-meta"></span>
+            </div>
+            <div class="reveal-row">
+              <span id="revealTrackLabel" class="reveal-meta"></span>
+              <span id="revealTrackValue" class="reveal-meta"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Browser audio player (only shown for browser playback) -->
+      <div id="audioPanel" class="audio-panel hidden">
+        <audio id="audioPlayer" controls playsinline preload="auto"></audio>
+        <p id="autoplayHint" class="hint-text hidden"></p>
+      </div>
+
+      <div class="game-controls">
+        <button id="nextSongBtn" type="button" class="btn btn-primary btn-control"></button>
+        <button id="pauseBtn" type="button" class="btn btn-pause btn-control"></button>
+        <button id="revealBtn" type="button" class="btn btn-reveal btn-control"></button>
+      </div>
+
+      <div class="back-row">
+        <button id="backBtn" type="button" class="btn btn-ghost btn-sm"></button>
+      </div>
+    </section>
+  </div>
+
+  <!-- ==================== SETTINGS MODAL ==================== -->
+  <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="dialogHeader" class="modal-title"></h2>
+          <p id="dialogSubtitle" class="hint-text"></p>
+        </div>
+      </div>
+
+      <div class="modal-body">
+        <!-- Language -->
+        <div class="modal-section">
+          <h3 id="dialogLangSection" class="section-title"></h3>
+          <div class="field-group">
+            <label id="dialogLangLabel" for="dialogLangSelect" class="field-label"></label>
+            <select id="dialogLangSelect" class="select-input">
+              <option value="de">Deutsch</option>
+              <option value="en">English</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Online Year Lookup -->
+        <div class="modal-section">
+          <h3 id="dialogLookupSection" class="section-title"></h3>
+          <div class="field-group">
+            <label id="dialogOrderLabel" for="dialogOrderSelect" class="field-label"></label>
+            <select id="dialogOrderSelect" class="select-input">
+              <option value="itunes_first"></option>
+              <option value="musicbrainz_first"></option>
+            </select>
+          </div>
+          <p id="dialogOrderHint" class="hint-text"></p>
+        </div>
+
+        <!-- Plex Connection -->
+        <div class="modal-section">
+          <label class="checkbox-row">
+            <input id="dialogPlexEnabled" type="checkbox" class="checkbox-input" />
+            <span id="dialogPlexEnabledLabel"></span>
+          </label>
+
+          <div id="dialogPlexFields">
+            <h3 id="dialogPlexSection" class="section-title modal-subtitle-gap"></h3>
+
+            <div class="row-gap">
+              <button id="pinLoginBtn" type="button" class="btn btn-primary btn-sm"></button>
+              <button id="pinCancelBtn" type="button" class="btn btn-secondary btn-sm hidden"></button>
+            </div>
+
+            <div id="pinBox" class="info-box hidden">
+              <p id="pinMessage" class="hint-text"></p>
+              <div id="pinCodeValue" class="pin-code hidden"></div>
+              <div id="pinActions" class="row-gap hidden">
+                <a id="pinOpenLink" href="https://plex.tv/link" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-xs"></a>
+                <button id="pinCopyBtn" type="button" class="btn btn-secondary btn-xs"></button>
+              </div>
+            </div>
+
+            <div class="field-group modal-subtitle-gap">
+              <div class="label-row">
+                <label id="dialogServerLabel" for="dialogServerSelect" class="field-label"></label>
+                <button id="loadServersBtn" type="button" class="btn btn-ghost btn-xs"></button>
+              </div>
+              <select id="dialogServerSelect" class="select-input"></select>
+              <p id="serversStatusText" class="hint-text"></p>
+            </div>
+
+            <p id="dialogManualHeader" class="mini-header"></p>
+            <div class="field-group">
+              <label id="dialogUrlLabel" for="dialogUrlInput" class="field-label"></label>
+              <input id="dialogUrlInput" type="text" class="text-input" />
+            </div>
+            <div class="field-group">
+              <label id="dialogTokenLabel" for="dialogTokenInput" class="field-label"></label>
+              <div class="input-action-row">
+                <input id="dialogTokenInput" type="password" class="text-input" autocomplete="off" />
+                <button id="toggleTokenBtn" type="button" class="btn btn-secondary btn-sm"></button>
+              </div>
+            </div>
+
+            <div class="row-between modal-subtitle-gap">
+              <button id="testConnBtn" type="button" class="btn btn-secondary btn-sm"></button>
+              <span id="testConnStatus" class="hint-text"></span>
+            </div>
+
+            <div class="help-wrapper">
+              <button id="helpToggleBtn" type="button" class="btn btn-ghost btn-xs"></button>
+              <div id="helpBox" class="info-box hidden"></div>
+            </div>
+          </div>
+        </div>
+
+        <p id="dialogStorageHint" class="hint-text"></p>
+      </div>
+
+      <div class="modal-footer">
+        <button id="dialogCancelBtn" type="button" class="btn btn-secondary"></button>
+        <button id="dialogSaveBtn" type="button" class="btn btn-primary"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== FOLDER BROWSER MODAL ==================== -->
+  <div id="folderModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-card-sm">
+      <div class="modal-header">
+        <h2 id="folderModalTitle" class="modal-title"></h2>
+      </div>
+      <div class="modal-body">
+        <div id="folderCurrentPath" class="folder-current"></div>
+        <button id="folderParentBtn" type="button" class="btn btn-secondary btn-sm hidden"></button>
+        <div id="folderList" class="folder-list"></div>
+      </div>
+      <div class="modal-footer">
+        <button id="folderCloseBtn" type="button" class="btn btn-secondary"></button>
+        <button id="folderSelectBtn" type="button" class="btn btn-primary"></button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

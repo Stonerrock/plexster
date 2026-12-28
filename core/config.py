@@ -20,7 +20,15 @@ def get_base_dir() -> str:
     return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-CONFIG_FILE = os.path.join(get_base_dir(), "config.json")
+def get_config_file() -> str:
+    """Liefert den aktiven Pfad zu config.json (überschreibbar via PLEXSTER_CONFIG_PATH)."""
+    env_path = os.environ.get("PLEXSTER_CONFIG_PATH", "").strip()
+    if env_path:
+        return env_path
+    return os.path.join(get_base_dir(), "config.json")
+
+
+CONFIG_FILE = get_config_file()
 
 
 def clamp_queue_size(value) -> int:
@@ -50,7 +58,7 @@ class AppConfig:
 
 def load_config(path: Optional[str] = None) -> Tuple[AppConfig, Optional[str]]:
     """Lädt config.json abwärtskompatibel (mit Fallback auf PLEX_URL / PLEX_TOKEN)."""
-    target_path = path if path is not None else CONFIG_FILE
+    target_path = path if path is not None else get_config_file()
     cfg = AppConfig()
     error: Optional[str] = None
 
@@ -105,7 +113,7 @@ def load_config(path: Optional[str] = None) -> Tuple[AppConfig, Optional[str]]:
 
 def save_config(cfg: AppConfig, path: Optional[str] = None) -> Optional[str]:
     """Speichert die Konfiguration formatiert als UTF-8 JSON."""
-    target_path = path if path is not None else CONFIG_FILE
+    target_path = path if path is not None else get_config_file()
     order = cfg.year_lookup_order if cfg.year_lookup_order in ("itunes_first", "musicbrainz_first") else "itunes_first"
     lang = cfg.language if cfg.language in SUPPORTED_LANGUAGES else detect_system_language()
     payload = {
@@ -122,6 +130,9 @@ def save_config(cfg: AppConfig, path: Optional[str] = None) -> Optional[str]:
         "language": lang,
     }
     try:
+        parent = os.path.dirname(os.path.abspath(target_path))
+        if parent:
+            os.makedirs(parent, exist_ok=True)
         with open(target_path, "w", encoding="utf-8") as f:
             json.dump(payload, f, indent=2)
         return None

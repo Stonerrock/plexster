@@ -1,0 +1,5 @@
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+plexapi>=4.15.0
+mutagen>=1.47.0
+requests>=2.31.0

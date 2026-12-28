@@ -147,7 +147,8 @@
 
   function renderStartView() {
     const isLocal = config.sourceMode !== "plex" || !config.plexEnabled;
-    $("appVersionBadge").textContent = `v${APP_VERSION}`;
+    const appVer = $("appVersionBadge");
+    if (appVer) appVer.textContent = `v${APP_VERSION}`;
     $("appSubtitle").textContent = config.plexEnabled ? t("app.subtitle") : t("app.subtitle_local");
     $("privacyBadge").textContent = `🔒 ${t("app.privacy_badge")}`;
     $("openSettingsBtn").textContent = t("settings.open_btn");
@@ -642,23 +643,26 @@
 
   function setModalPlexMode(mode) {
     modalPlexMode = mode === "manual" ? "manual" : "account";
-    $("plexTabAccountBtn").classList.toggle("active", modalPlexMode === "account");
-    $("plexTabManualBtn").classList.toggle("active", modalPlexMode === "manual");
-    $("plexAccountPanel").classList.toggle("hidden", modalPlexMode !== "account");
-    $("plexManualPanel").classList.toggle("hidden", modalPlexMode !== "manual");
+    $("plexTabAccountBtn")?.classList.toggle("active", modalPlexMode === "account");
+    $("plexTabManualBtn")?.classList.toggle("active", modalPlexMode === "manual");
+    $("plexAccountPanel")?.classList.toggle("hidden", modalPlexMode !== "account");
+    $("plexManualPanel")?.classList.toggle("hidden", modalPlexMode !== "manual");
   }
 
   function renderModalTexts() {
     $("dialogHeader").textContent = t("dialog.header");
-    $("dialogVersionBadge").textContent = `v${APP_VERSION}`;
+    const dialogVer = $("dialogVersionBadge");
+    if (dialogVer) dialogVer.textContent = `v${APP_VERSION}`;
     $("dialogSubtitle").textContent = t("dialog.subtitle");
     $("dialogLangSection").textContent = t("dialog.section.language");
     $("dialogLangLabel").textContent = t("dialog.language_label");
 
     $("dialogPlexEnabledLabel").textContent = t("dialog.plex_enabled");
     $("dialogPlexSection").textContent = t("dialog.section.plex");
-    $("plexTabAccountBtn").textContent = t("dialog.plex_mode.account");
-    $("plexTabManualBtn").textContent = t("dialog.plex_mode.manual");
+    const tabAccountBtn = $("plexTabAccountBtn");
+    if (tabAccountBtn) tabAccountBtn.textContent = t("dialog.plex_mode.account");
+    const tabManualBtn = $("plexTabManualBtn");
+    if (tabManualBtn) tabManualBtn.textContent = t("dialog.plex_mode.manual");
     $("pinLoginBtn").textContent = t("dialog.pin_login_btn");
     $("pinCancelBtn").textContent = t("dialog.pin_cancel_btn");
     $("signOutBtn").textContent = t("dialog.sign_out_btn");
@@ -880,8 +884,8 @@
       $("dialogPlexFields").classList.toggle("hidden", !e.target.checked);
     });
 
-    $("plexTabAccountBtn").addEventListener("click", () => setModalPlexMode("account"));
-    $("plexTabManualBtn").addEventListener("click", () => setModalPlexMode("manual"));
+    $("plexTabAccountBtn")?.addEventListener("click", () => setModalPlexMode("account"));
+    $("plexTabManualBtn")?.addEventListener("click", () => setModalPlexMode("manual"));
 
     $("toggleTokenBtn").addEventListener("click", () => {
       const input = $("dialogTokenInput");

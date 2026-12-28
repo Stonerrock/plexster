@@ -1,4 +1,6 @@
 from collections import deque
+from dataclasses import dataclass
+import re
 import threading
 import time
 from datetime import datetime
@@ -8,13 +10,81 @@ import requests
 
 from core.i18n import t
 from core.models import is_placeholder_artist
-from core.musicbrainz import (
-    MusicBrainzMatch,
-    artist_matches_name,
-    clean_title_for_search,
-    extract_year,
-    normalize_text,
+
+_YEAR_RE = re.compile(r"\b(19\d{2}|20\d{2})\b")
+
+# Konservative Muster für typische Re-Release-/Edit-Zusätze in Songtiteln
+_BRACKET_SUFFIX_RE = re.compile(
+    r"\s*[\(\[]"
+    r"[^\)\]]*(?:remaster(?:ed)?|radio\s*edit|single\s*version|album\s*version|"
+    r"deluxe|edition|bonus(?:\s*track)?|anniversary|mono|stereo|re-?recorded|live|"
+    r"acoustic|explicit|clean|demo|version|mix|edit)[^\)\]]*"
+    r"[\)\]]",
+    re.IGNORECASE,
 )
+_DASH_SUFFIX_RE = re.compile(
+    r"\s+-\s+(?:\d{4}\s+)?(?:remaster(?:ed)?|radio\s*edit|single\s*version|"
+    r"album\s*version|deluxe\s*edition|bonus(?:\s*track)?|live(?:\s+at\b.*)?|"
+    r"acoustic(?:\s*version)?|mono|stereo).*$",
+    re.IGNORECASE,
+)
+_NON_ALNUM_RE = re.compile(r"[^\w\s]", re.UNICODE)
+
+
+@dataclass
+class TrackMatch:
+    """Gefundene Original-Metadaten eines Tracks aus der Apple iTunes Search API."""
+
+    year: Optional[int] = None
+    artist: Optional[str] = None
+    album: Optional[str] = None
+    source: str = "itunes"
+
+
+def clean_title_for_search(title: str) -> str:
+    """Entfernt übliche Remaster-/Edition-/Bonus-Suffixe für eine treffsichere Suche."""
+    cleaned = _BRACKET_SUFFIX_RE.sub("", title)
+    cleaned = _DASH_SUFFIX_RE.sub("", cleaned)
+    cleaned = " ".join(cleaned.split()).strip(" -")
+    return cleaned or title.strip()
+
+
+def normalize_text(text: str) -> str:
+    text = (text or "").lower().strip()
+    text = _NON_ALNUM_RE.sub(" ", text)
+    return " ".join(text.split())
+
+
+def extract_year(date_str: Optional[str], max_year: int) -> Optional[int]:
+    if not date_str:
+        return None
+    match = _YEAR_RE.search(str(date_str))
+    if not match:
+        return None
+    year = int(match.group(1))
+    if 1900 <= year <= max_year:
+        return year
+    return None
+
+
+def artist_matches_name(query_artist: str, candidate_artist: str) -> bool:
+    """Prüft, ob zwei Interpretennamen plausibel übereinstimmen."""
+    norm_query = normalize_text(query_artist)
+    norm_candidate = normalize_text(candidate_artist)
+    if not norm_query or not norm_candidate:
+        return False
+    if norm_query == norm_candidate or norm_query in norm_candidate or norm_candidate in norm_query:
+        return True
+
+    stop_words = {"the", "and", "feat", "ft", "featuring"}
+    query_tokens = {tok for tok in norm_query.split() if len(tok) > 1 and tok not in stop_words}
+    cand_tokens = {tok for tok in norm_candidate.split() if len(tok) > 1 and tok not in stop_words}
+    if not query_tokens or not cand_tokens:
+        return False
+
+    overlap = len(query_tokens & cand_tokens)
+    return overlap / len(query_tokens) >= 0.6
+
 
 _ITUNES_RATE_LOCK = threading.Lock()
 _ITUNES_LAST_REQUEST_END_TS = 0.0
@@ -79,9 +149,9 @@ def _is_compilation_album(name: str) -> bool:
 
 
 class ITunesClient:
-    """Fallback-Abfrage des frühesten Erscheinungsjahres über die Apple iTunes Search API."""
+    """Optionale Abfrage des frühesten Erscheinungsjahres über die Apple iTunes Search API."""
 
-    USER_AGENT = "Plexster/1.0 (https://github.com/Stonerrock/plexster)"
+    USER_AGENT = "Plexster/1.3 ( https://github.com/Stonerrock/plexster )"
     ENDPOINT = "https://itunes.apple.com/search"
     MIN_INTERVAL_SECONDS = 3.1  # mind. 3,1 Sek. End-zu-Start-Abstand
     MAX_REQUESTS_PER_WINDOW = 20  # hartes Limit: max. 20 Anfragen / 60 Sekunden
@@ -94,7 +164,7 @@ class ITunesClient:
         if hasattr(self._session, "headers") and isinstance(self._session.headers, dict):
             self._session.headers["User-Agent"] = self.USER_AGENT
         self._cache_lock = threading.Lock()
-        self._cache: Dict[Tuple[str, str, Optional[int]], Optional[MusicBrainzMatch]] = {}
+        self._cache: Dict[Tuple[str, str, Optional[int]], Optional[TrackMatch]] = {}
 
     @staticmethod
     def reset_global_rate_state() -> None:
@@ -202,7 +272,7 @@ class ITunesClient:
         title_query: str,
         results: list,
         tag_year: Optional[int] = None,
-    ) -> Optional[MusicBrainzMatch]:
+    ) -> Optional[TrackMatch]:
         max_year = datetime.now().year
         matched = []
         years = []
@@ -255,7 +325,7 @@ class ITunesClient:
         earliest_year = min(years) if years else None
         if earliest_year is None and best_artist is None and best_album is None:
             return None
-        return MusicBrainzMatch(
+        return TrackMatch(
             year=earliest_year,
             artist=best_artist,
             album=best_album,
@@ -269,7 +339,7 @@ class ITunesClient:
         tag_year: Optional[int] = None,
         stop_event: Optional[threading.Event] = None,
         log_cb: Optional[Callable[[str], None]] = None,
-    ) -> Optional[MusicBrainzMatch]:
+    ) -> Optional[TrackMatch]:
         """Sucht Originaljahr, Interpret und Album über die Apple iTunes Search API."""
         artist_clean = (artist or "").strip()
         title_clean = (title or "").strip()

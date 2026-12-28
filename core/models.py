@@ -118,9 +118,8 @@ class TrackInfo:
     original_year: Optional[int] = None
     original_artist: Optional[str] = None
     original_album: Optional[str] = None
-    year_source: str = "unknown"  # "musicbrainz" | "itunes" | "tag" | "unknown"
-    metadata_from_musicbrainz: bool = False
-    metadata_source: str = ""  # "musicbrainz" | "itunes" | ""
+    year_source: str = "unknown"  # "itunes" | "tag" | "unknown"
+    metadata_source: str = ""  # "itunes" | ""
     stream_url: Optional[str] = None
     file_path: Optional[str] = None
     source: str = "plex"  # "plex" | "local"

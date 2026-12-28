@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QPushButton,
     QSizePolicy,
+    QTextEdit,
     QVBoxLayout,
     QWidget,
 )
@@ -21,6 +22,7 @@ class GamePage(QWidget):
     """Spieloberfläche mit Pause/Fortsetzen, Status-Badges und Live-i18n."""
 
     back_to_settings = Signal()
+    clear_log_requested = Signal()
 
     def __init__(self, queue_size: int = 3):
         super().__init__()
@@ -128,6 +130,58 @@ class GamePage(QWidget):
         self.settings_btn.clicked.connect(self.back_to_settings.emit)
         layout.addWidget(self.settings_btn, alignment=Qt.AlignCenter)
 
+        # Aufklappbares Aktivitätsprotokoll auch während des Quiz
+        log_card = QFrame()
+        log_card.setObjectName("card")
+        log_layout = QVBoxLayout(log_card)
+        log_layout.setContentsMargins(14, 10, 14, 10)
+        log_layout.setSpacing(8)
+
+        log_header = QHBoxLayout()
+        log_header.setSpacing(8)
+        self.log_toggle_btn = QPushButton()
+        self.log_toggle_btn.setObjectName("ghostButton")
+        self.log_toggle_btn.setCheckable(True)
+        self.log_toggle_btn.setChecked(False)
+        self.log_toggle_btn.setCursor(Qt.PointingHandCursor)
+        self.log_toggle_btn.setStyleSheet(
+            "text-align: left; padding: 2px 2px; font-size: 11px; font-weight: 700; letter-spacing: 1px; color: #E5E7EB;"
+        )
+        self.log_toggle_btn.toggled.connect(self._toggle_log_box)
+
+        self.clear_log_btn = QPushButton()
+        self.clear_log_btn.setObjectName("smallButton")
+        self.clear_log_btn.setCursor(Qt.PointingHandCursor)
+        self.clear_log_btn.setVisible(False)
+        self.clear_log_btn.clicked.connect(self.clear_log_requested.emit)
+
+        log_header.addWidget(self.log_toggle_btn)
+        log_header.addStretch(1)
+        log_header.addWidget(self.clear_log_btn)
+        log_layout.addLayout(log_header)
+
+        self.debug_output = QTextEdit()
+        self.debug_output.setObjectName("logOutput")
+        self.debug_output.setReadOnly(True)
+        self.debug_output.setMinimumHeight(95)
+        self.debug_output.setMaximumHeight(145)
+        self.debug_output.setVisible(False)
+        log_layout.addWidget(self.debug_output)
+
+        layout.addWidget(log_card)
+
+    def _toggle_log_box(self, checked: bool):
+        self.debug_output.setVisible(checked)
+        self.clear_log_btn.setVisible(checked)
+        prefix = "▾" if checked else "▸"
+        self.log_toggle_btn.setText(t("game.log_toggle", prefix=prefix))
+
+    def append_log(self, line: str):
+        self.debug_output.append(line)
+
+    def clear_log(self):
+        self.debug_output.clear()
+
     def set_round_count(self, count: int):
         self._round_count = count
         self.round_label.setText(t("game.round", count=count))
@@ -154,6 +208,9 @@ class GamePage(QWidget):
         self.pause_btn.setText(t("game.btn.resume") if self._is_paused else t("game.btn.pause"))
         self.reveal_btn.setText(t("game.btn.reveal"))
         self.settings_btn.setText(t("game.btn.back"))
+        prefix = "▾" if self.log_toggle_btn.isChecked() else "▸"
+        self.log_toggle_btn.setText(t("game.log_toggle", prefix=prefix))
+        self.clear_log_btn.setText(t("settings.clear_log"))
         if not self.player_info.text():
             self.player_info.setText(t("game.player_info_empty"))
         if not self.info_label.text():
@@ -204,13 +261,7 @@ class GamePage(QWidget):
         year_val = track.display_year
         safe_year = html.escape(str(year_val)) if year_val is not None else "—"
 
-        if track.year_source == "musicbrainz":
-            if track.tag_year is not None and track.original_year != track.tag_year:
-                source_text = t("game.reveal.source_mb_diff", tag_year=track.tag_year)
-            else:
-                source_text = t("game.reveal.source_mb")
-            source_color = "#22C55E"
-        elif track.year_source == "itunes":
+        if track.year_source == "itunes":
             if track.tag_year is not None and track.original_year != track.tag_year:
                 source_text = t("game.reveal.source_itunes_diff", tag_year=track.tag_year)
             else:
@@ -223,12 +274,8 @@ class GamePage(QWidget):
             source_text = t("game.reveal.source_unknown")
             source_color = "#6B7280"
 
-        meta_src = track.metadata_source or ("musicbrainz" if track.metadata_from_musicbrainz else "")
-        if meta_src == "itunes":
+        if track.metadata_source == "itunes":
             source_text += t("game.reveal.sampler_itunes")
-            source_color = "#22C55E"
-        elif meta_src == "musicbrainz":
-            source_text += t("game.reveal.sampler_mb")
             source_color = "#22C55E"
 
         cell_style = (

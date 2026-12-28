@@ -25,7 +25,8 @@ class SettingsPage(QWidget):
     open_settings_requested = Signal()
     source_mode_changed = Signal(str)
     local_folder_changed = Signal(str)
-    musicbrainz_toggled = Signal(bool)
+    online_check_toggled = Signal(bool)
+    clear_log_requested = Signal()
 
     def __init__(self):
         super().__init__()
@@ -236,10 +237,10 @@ class SettingsPage(QWidget):
         client_row_layout.addWidget(self.client_loading_badge)
         quiz_layout.addWidget(client_row_widget)
 
-        self.musicbrainz_checkbox = AccentCheckBox()
-        self.musicbrainz_checkbox.setFixedHeight(26)
-        self.musicbrainz_checkbox.toggled.connect(self.musicbrainz_toggled.emit)
-        quiz_layout.addWidget(self.musicbrainz_checkbox)
+        self.online_check_checkbox = AccentCheckBox()
+        self.online_check_checkbox.setFixedHeight(26)
+        self.online_check_checkbox.toggled.connect(self.online_check_toggled.emit)
+        quiz_layout.addWidget(self.online_check_checkbox)
 
         layout.addWidget(quiz_card)
 
@@ -266,7 +267,7 @@ class SettingsPage(QWidget):
         self.debug_output.setReadOnly(True)
         self.debug_output.setMinimumHeight(105)
         self.debug_output.setMaximumHeight(160)
-        self.clear_log_btn.clicked.connect(self.debug_output.clear)
+        self.clear_log_btn.clicked.connect(self.clear_log_requested.emit)
         log_layout.addWidget(self.debug_output)
 
         layout.addWidget(log_card, 1)
@@ -317,8 +318,8 @@ class SettingsPage(QWidget):
             self.client_combo.setPlaceholderText(t("settings.client_placeholder_empty"))
 
         self._update_refresh_button_label()
-        self.musicbrainz_checkbox.setText(t("settings.online_check"))
-        self.musicbrainz_checkbox.setToolTip(t("settings.online_check_tip"))
+        self.online_check_checkbox.setText(t("settings.online_check"))
+        self.online_check_checkbox.setToolTip(t("settings.online_check_tip"))
 
         self.log_title.setText(t("settings.section.log"))
         self.clear_log_btn.setText(t("settings.clear_log"))

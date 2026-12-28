@@ -23,21 +23,20 @@
   - Zusätzlich werden **Sonos-Lautsprecher**, **Remote-Plex-Player** und **lokale Plex-Clients** dedupliziert erkannt.
 - **Wiedergabe-Steuerung:**
   - **Nächster Song**, **Pause / Fortsetzen** (lokal via `QMediaPlayer` und auf externen Plex-Clients mit `mtype="music"`) und **Auflösen**.
-- **Online-Jahresprüfung (`iTunes → MusicBrainz`):**
-  - Fragt standardmäßig zuerst die kostenlose **Apple iTunes Search API** und bei fehlendem Treffer oder Erreichen des Limits automatisch die kostenlose **[MusicBrainz API](https://musicbrainz.org)** als Fallback ab.
-  - Die Reihenfolge lässt sich in den **Einstellungen** umschalten (`iTunes → MusicBrainz (Empfohlen)` oder `MusicBrainz → iTunes`).
+- **Optionale Online-Jahresprüfung (Apple iTunes Search API):**
+  - Echtes **Opt-in** in der Desktop- und Proxmox-/Docker-Variante (standardmäßig aus; ohne gesetzten Haken gehen keinerlei externe Anfragen raus).
+  - Die MusicBrainz-API wurde in `v1.3.0` wegen dauerhafter globaler `HTTP 503`-Überlastung entfernt. Tipp: Einmalig das kostenlose **[MusicBrainz Picard](https://picard.musicbrainz.org/)** über die eigene Bibliothek laufen lassen, um `originaldate` / `TDOR` offline zu taggen.
   - Schutz vor generischen Tags: Dateien mit Platzhaltern wie `V.A.`, `Various Artists`, `Unbekannt` oder Titeln wie `Track 01`, `Track 10`, `AudioTrack …` werden automatisch übersprungen, damit keine fremden Band-/Album-Daten übernommen werden.
-  - Streng eingehaltene Rate-Limits:
-    - **iTunes:** Serialisiert via `threading.Lock`, **Sliding-Window-Limit max. 20 Anfragen / 60 Sek.** und mind. **3,1 Sek.** End-zu-Start-Abstand.
-    - **MusicBrainz:** Serialisiert via `threading.Lock`, eindeutiger `User-Agent`, mind. **1,5 Sek.** End-zu-Start-Abstand, **1 automatischer Retry nach 2,5 Sek.** bei `HTTP 503`/`429` sowie Cooldown erst nach fehlgeschlagenem Retry.
+  - Streng eingehaltenes Rate-Limit: serialisiert via `threading.Lock`, **Sliding-Window-Limit max. 20 Anfragen / 60 Sek.** und mind. **3,1 Sek.** End-zu-Start-Abstand.
   - Reines In-Memory-Caching (keine API-Daten im Repository) und vollständiger Offline-Fallback auf lokale Metadaten.
-  - Klare **Quellenanzeige in der Auflösung:** Zeigt direkt unter dem Jahr an, ob es `Jahr über iTunes`, `Jahr über MusicBrainz` oder `Jahr aus Metadaten` ist (inkl. Vergleich zum Tag-Jahr, falls abweichend).
-  - Beim Ausführen im Terminal (z. B. in VS Code) gibt Plexster für jeden geladenen Song aus, über welchen Dienst die Daten kamen.
+  - Klare **Quellenanzeige in der Auflösung:** Zeigt direkt unter dem Jahr an, ob es `Jahr über iTunes` oder `Jahr aus Metadaten` ist (inkl. Vergleich zum Tag-Jahr, falls abweichend).
+  - Beim Ausführen im Terminal (z. B. in VS Code) gibt Plexster für jeden geladenen Song aus, über welche Quelle die Daten kamen.
 - **Aufgeräumte Einstellungen & eindeutiger Verbindungsstatus:**
-  - Sprache, Online-Reihenfolge, Plex-Login, Server-Auswahl und Zugangsdaten liegen zentral im **Einstellungen**-Dialog.
+  - Sprache, Plex-Login, Server-Auswahl und Zugangsdaten liegen zentral im **Einstellungen**-Dialog.
   - Ein eindeutiger **Verbindungsstatus-Button** im Bereich *1 • QUELLE* zeigt `Verbinden`, grün `Verbunden` oder rot `Einstellungen prüfen` (öffnet beim Klick direkt den Einstellungs-Dialog).
   - Ist Plex deaktiviert, bleibt `Plex-Server` im Quellen-Umschalter ausgegraut sichtbar und öffnet beim Klick direkt die Einstellungen.
 - **Lade-Status:** Beim Abrufen der Plex-Mediatheken und Abspielgeräte zeigen beide Zeilen klar `Lädt …` bzw. `Lade Mediatheken …` an.
+- **Aufklappbares Aktivitätsprotokoll (Start & Quiz):** Das Live-Protokoll steht sowohl im Startmenü als auch aufklappbar während des laufenden Quiz zur Verfügung (Desktop, Proxmox/Docker-Web-UI und GitHub Pages).
 - **Zufallswiedergabe ohne direkte Wiederholungen:** Mischt die Quelle und spielt Songs erst erneut, wenn alle Titel einmal durch sind.
 - **Modernes Dark-Mode-UI:** Plex-Farbschema, einheitliche Auflösungs-Typografie (`Band:`, `Album:`, `Track:`), Rundenzähler, Puffer-Badge und Live-Aktivitätsprotokoll.
 
@@ -62,8 +61,7 @@ plexster/
 │   ├── config.py            # Laden/Speichern von config.json + Env-Fallback
 │   ├── models.py            # TrackInfo, MusicLibrary, PlexServerInfo, PlayerDevice
 │   ├── itunes.py            # Apple iTunes Search API (Sliding-Window 20/Min. + Lock)
-│   ├── musicbrainz.py       # MusicBrainz API (Lock, 1,5s Abstand, 1x Retry, Cooldown)
-│   ├── metadata_enricher.py # Orchestriert iTunes <-> MusicBrainz -> Tag + Terminal-Log
+│   ├── metadata_enricher.py # Optionale iTunes-Prüfung -> Tag-Fallback + Terminal-Log
 │   └── quiz_engine.py       # Shuffle ohne Wiederholungen, Pufferung & Thread-Steuerung
 ├── providers/               # GUI-unabhängige Musikquellen
 │   ├── base.py              # Abstrakte MusicProvider-Schnittstelle
@@ -159,11 +157,10 @@ Alle Einstellungen werden ausschließlich lokal in `config.json` gespeichert (du
   "queue_size": 3,
   "source_mode": "plex",
   "local_folder": "",
-  "musicbrainz_enabled": false,
+  "online_year_check": false,
   "plex_enabled": true,
   "plex_server_id": "",
   "plex_server_name": "",
-  "year_lookup_order": "itunes_first",
   "language": ""
 }
 ```
@@ -174,8 +171,7 @@ Alle Einstellungen werden ausschließlich lokal in `config.json` gespeichert (du
 - `queue_size`: Anzahl vorgeladener Songs im Puffer (`1`–`10`, Standard: `3`).
 - `source_mode`: `"plex"` oder `"local"`.
 - `local_folder`: Zuletzt gewählter lokaler Musik-Ordner.
-- `musicbrainz_enabled`: Aktiviert die Online-Jahresprüfung (`true`/`false`).
-- `year_lookup_order`: `"itunes_first"` (Standard) oder `"musicbrainz_first"`.
+- `online_year_check`: Aktiviert die optionale Online-Jahresprüfung über iTunes (`true`/`false`, echtes Opt-in).
 - `plex_enabled`: `false`, um Plex deaktiviert zu halten (nur lokaler Modus aktiv; Klick auf ausgegrautes `Plex-Server` öffnet die Einstellungen).
 
 ---
@@ -186,10 +182,10 @@ Alle Einstellungen werden ausschließlich lokal in `config.json` gespeichert (du
 python plexster.py
 ```
 
-1. **Optional:** Oben rechts unter **„Einstellungen“** die Sprache wählen, Plex per PIN/URL einrichten (oder deaktivieren) und die Reihenfolge der Online-Jahresprüfung festlegen.
+1. **Optional:** Oben rechts unter **„Einstellungen“** die Sprache wählen und Plex per PIN/URL einrichten (oder deaktivieren).
 2. **Quelle wählen:** Zwischen **„Plex-Server“** und **„Lokaler Ordner“** umschalten.
-3. **Quiz starten:** Klicke auf **„QUIZ STARTEN“**, steuere Songs mit **„Nächster Song“** / **„Pause“** / **„Fortsetzen“** und decke mit **„Auflösen“** Jahr (inkl. Quelle), **Band**, **Album** und **Track** auf.
-4. **Terminal-Log (z. B. VS Code):** Für jeden gepufferten Song wird direkt im Terminal ausgegeben, ob die Daten über die **Apple iTunes Search API**, die **MusicBrainz API** oder **Lokale Metadaten** geladen wurden.
+3. **Quiz starten:** Klicke auf **„QUIZ STARTEN“**, steuere Songs mit **„Nächster Song“** / **„Pause“** / **„Fortsetzen“**, decke mit **„Auflösen“** Jahr (inkl. Quelle), **Band**, **Album** und **Track** auf und klappe bei Bedarf direkt im Quiz das **Aktivitätsprotokoll** auf.
+4. **Terminal-Log (z. B. VS Code):** Für jeden gepufferten Song wird direkt im Terminal ausgegeben, ob die Daten über die **Apple iTunes Search API** oder **Lokale Metadaten** geladen wurden.
 
 ---
 
@@ -276,7 +272,7 @@ Die fertige Datei liegt unter `dist/Plexster.exe`. Lege bei Bedarf deine `config
 
 ## Hinweise zu externen APIs
 
-- Die optionale Online-Jahresprüfung in der **Desktop-** und **Proxmox-/Docker-Variante** ist ein **echtes Opt-in** (standardmäßig aus; ohne gesetzten Haken gehen auch bei Samplern keine externen Anfragen raus). Sie nutzt die kostenlose **Apple iTunes Search API** und die kostenlose Web-API von **[MusicBrainz](https://musicbrainz.org)**.
+- Die optionale Online-Jahresprüfung in der **Desktop-** und **Proxmox-/Docker-Variante** ist ein **echtes Opt-in** (standardmäßig aus; ohne gesetzten Haken gehen auch bei Samplern keine externen Anfragen raus). Sie nutzt die kostenlose **Apple iTunes Search API**.
 - Die **GitHub-Pages-Version** (`docs/`) ruft überhaupt keine externen Metadaten-APIs auf, sondern nutzt ausschließlich eingebettete Tags / Plex-Metadaten.
 - Es werden keine abgerufenen API-Daten dauerhaft im Repository gespeichert, und alle Rate-Limits werden strikt eingehalten.
 - Ohne Internetverbindung oder bei fehlenden Treffern werden automatisch die vorhandenen lokalen Metadaten verwendet.

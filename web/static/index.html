@@ -163,6 +163,15 @@
       <div class="back-row">
         <button id="backBtn" type="button" class="btn btn-ghost btn-sm"></button>
       </div>
+
+      <!-- Collapsible Activity Log inside Quiz -->
+      <details id="gameLogDetails" class="card log-card">
+        <summary class="log-summary">
+          <span id="gameSectionLogTitle" class="section-title"></span>
+          <button id="gameClearLogBtn" type="button" class="btn btn-ghost btn-xs"></button>
+        </summary>
+        <div id="gameLogContainer" class="log-box"></div>
+      </details>
     </section>
   </div>
 
@@ -187,19 +196,6 @@
               <option value="en">English</option>
             </select>
           </div>
-        </div>
-
-        <!-- Online Year Lookup -->
-        <div class="modal-section">
-          <h3 id="dialogLookupSection" class="section-title"></h3>
-          <div class="field-group">
-            <label id="dialogOrderLabel" for="dialogOrderSelect" class="field-label"></label>
-            <select id="dialogOrderSelect" class="select-input">
-              <option value="itunes_first"></option>
-              <option value="musicbrainz_first"></option>
-            </select>
-          </div>
-          <p id="dialogOrderHint" class="hint-text"></p>
         </div>
 
         <!-- Plex Connection -->

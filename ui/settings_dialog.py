@@ -39,7 +39,6 @@ class PlexSettingsDialog(QDialog):
         token: str,
         server_id: str = "",
         server_name: str = "",
-        year_lookup_order: str = "itunes_first",
         language: str = "",
         parent=None,
     ):
@@ -61,7 +60,7 @@ class PlexSettingsDialog(QDialog):
         self._has_saved_server = bool(server_id or server_name)
         self._saved_server_label_name = server_name or server_id
 
-        self._init_ui(plex_enabled, url, token, server_id, server_name, year_lookup_order)
+        self._init_ui(plex_enabled, url, token, server_id, server_name)
         self.retranslate_ui()
 
         self.test_finished.connect(self._on_test_finished)
@@ -77,7 +76,6 @@ class PlexSettingsDialog(QDialog):
         token: str,
         server_id: str,
         server_name: str,
-        year_lookup_order: str,
     ):
         outer_layout = QVBoxLayout(self)
         outer_layout.setContentsMargins(20, 18, 20, 18)
@@ -129,37 +127,6 @@ class PlexSettingsDialog(QDialog):
         lang_form.addRow(self.lang_label, self.lang_combo)
         lang_layout.addLayout(lang_form)
         layout.addWidget(lang_card)
-
-        # Karte 1: Online-Jahresprüfung
-        lookup_card = QFrame()
-        lookup_card.setObjectName("card")
-        lookup_layout = QVBoxLayout(lookup_card)
-        lookup_layout.setContentsMargins(16, 14, 16, 14)
-        lookup_layout.setSpacing(10)
-
-        self.lookup_title = QLabel()
-        self.lookup_title.setObjectName("sectionTitle")
-        lookup_layout.addWidget(self.lookup_title)
-
-        lookup_form = QFormLayout()
-        lookup_form.setSpacing(10)
-        lookup_form.setLabelAlignment(Qt.AlignLeft | Qt.AlignVCenter)
-        self.order_label = QLabel()
-        self.order_label.setObjectName("fieldLabel")
-        self.order_label.setMinimumWidth(96)
-
-        self.order_combo = ChevronComboBox()
-        self.order_combo.addItem("", "itunes_first")
-        self.order_combo.addItem("", "musicbrainz_first")
-        self.order_combo.setCurrentIndex(1 if year_lookup_order == "musicbrainz_first" else 0)
-        lookup_form.addRow(self.order_label, self.order_combo)
-        lookup_layout.addLayout(lookup_form)
-
-        self.lookup_hint = QLabel()
-        self.lookup_hint.setObjectName("hintText")
-        self.lookup_hint.setWordWrap(True)
-        lookup_layout.addWidget(self.lookup_hint)
-        layout.addWidget(lookup_card)
 
         # Checkbox: Plex aktivieren / deaktivieren
         self.plex_enabled_checkbox = AccentCheckBox()
@@ -401,12 +368,6 @@ class PlexSettingsDialog(QDialog):
         self.lang_label.setText(t("dialog.language_label"))
         self.lang_combo.setItemText(0, t("dialog.language_de"))
         self.lang_combo.setItemText(1, t("dialog.language_en"))
-
-        self.lookup_title.setText(t("dialog.section.lookup"))
-        self.order_label.setText(t("dialog.order_label"))
-        self.order_combo.setItemText(0, t("dialog.order.itunes_first"))
-        self.order_combo.setItemText(1, t("dialog.order.musicbrainz_first"))
-        self.lookup_hint.setText(t("dialog.order_hint"))
 
         self.plex_enabled_checkbox.setText(t("dialog.plex_enabled"))
         self.card_title.setText(t("dialog.section.plex"))
@@ -656,10 +617,9 @@ class PlexSettingsDialog(QDialog):
         self.test_btn.setText(t("dialog.test_btn"))
         self._set_test_status(state, message)
 
-    def get_values(self) -> Tuple[bool, str, str, str, str, str, str]:
+    def get_values(self) -> Tuple[bool, str, str, str, str, str]:
         server_data = self.server_combo.currentData()
         server_id, server_name = server_data if isinstance(server_data, (tuple, list)) and len(server_data) == 2 else ("", "")
-        order = self.order_combo.currentData() or "itunes_first"
         language = self.lang_combo.currentData() or self._initial_language
         return (
             self.plex_enabled_checkbox.isChecked(),
@@ -667,7 +627,6 @@ class PlexSettingsDialog(QDialog):
             self.token_input.text().strip(),
             server_id,
             server_name,
-            order,
             language,
         )
 

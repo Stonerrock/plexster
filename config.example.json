@@ -4,10 +4,9 @@
   "queue_size": 3,
   "source_mode": "plex",
   "local_folder": "",
-  "musicbrainz_enabled": false,
+  "online_year_check": false,
   "plex_enabled": true,
   "plex_server_id": "",
   "plex_server_name": "",
-  "year_lookup_order": "itunes_first",
   "language": ""
 }

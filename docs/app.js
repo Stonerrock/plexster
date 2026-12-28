@@ -87,19 +87,22 @@
   }
 
   function renderLogs() {
-    const container = $("logContainer");
-    container.innerHTML = "";
-    for (const entry of logs) {
-      const line = document.createElement("div");
-      line.className = "log-line";
-      const timeSpan = document.createElement("span");
-      timeSpan.className = "log-time";
-      timeSpan.textContent = entry.time;
-      line.appendChild(timeSpan);
-      line.appendChild(document.createTextNode(entry.text));
-      container.appendChild(line);
+    for (const cid of ["logContainer", "gameLogContainer"]) {
+      const container = $(cid);
+      if (!container) continue;
+      container.innerHTML = "";
+      for (const entry of logs) {
+        const line = document.createElement("div");
+        line.className = "log-line";
+        const timeSpan = document.createElement("span");
+        timeSpan.className = "log-time";
+        timeSpan.textContent = entry.time;
+        line.appendChild(timeSpan);
+        line.appendChild(document.createTextNode(entry.text));
+        container.appendChild(line);
+      }
+      container.scrollTop = container.scrollHeight;
     }
-    container.scrollTop = container.scrollHeight;
   }
 
   function formatYearSource(track) {
@@ -297,6 +300,9 @@
     $("revealBandLabel").textContent = t("game.reveal.label_band");
     $("revealAlbumLabel").textContent = t("game.reveal.label_album");
     $("revealTrackLabel").textContent = t("game.reveal.label_track");
+    $("gameSectionLogTitle").textContent = t("settings.section.log");
+    $("gameClearLogBtn").textContent = t("settings.clear_log");
+    renderLogs();
 
     const hasTrack = currentTrack !== null;
     $("heroCard").classList.toggle("revealed", revealed);
@@ -796,12 +802,14 @@
       selectedLibraryId = e.target.value;
     });
 
-    $("clearLogBtn").addEventListener("click", (e) => {
+    const handleClearLogs = (e) => {
       e.preventDefault();
       e.stopPropagation();
       logs = [];
       renderLogs();
-    });
+    };
+    $("clearLogBtn").addEventListener("click", handleClearLogs);
+    $("gameClearLogBtn").addEventListener("click", handleClearLogs);
 
     $("startQuizBtn").addEventListener("click", startQuiz);
     $("nextSongBtn").addEventListener("click", playNextSong);

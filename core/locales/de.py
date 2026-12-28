@@ -61,10 +61,10 @@ STRINGS = {
     "settings.client_label": "Abspielgerät",
     "settings.client_placeholder_loading": "Lade Abspielgeräte …",
     "settings.client_placeholder_empty": "Abspielgerät wählen …",
-    "settings.online_check": "Original-Jahr online prüfen (iTunes / MusicBrainz)",
+    "settings.online_check": "Original-Jahr online prüfen (iTunes)",
     "settings.online_check_tip": (
-        "Prüft während des Pufferns asynchron das früheste Erscheinungsjahr online "
-        "(Standard: iTunes → MusicBrainz, Reihenfolge in den Einstellungen änderbar)."
+        "Prüft beim Puffern optional das früheste Erscheinungsjahr über die Apple iTunes Search API "
+        "(Standard: aus)."
     ),
 
     "settings.section.log": "AKTIVITÄTSPROTOKOLL",
@@ -74,17 +74,11 @@ STRINGS = {
     # Einstellungs-Dialog (PlexSettingsDialog)
     "dialog.window_title": "Einstellungen – Plexster",
     "dialog.header": "EINSTELLUNGEN",
-    "dialog.subtitle": "Sprache, Online-Jahresprüfung und Plex-Verbindung (lokal, Internet & VPN).",
+    "dialog.subtitle": "Sprache und Plex-Verbindung (Lokal, Internet & VPN).",
     "dialog.section.language": "SPRACHE / LANGUAGE",
     "dialog.language_label": "Sprache",
     "dialog.language_de": "Deutsch",
     "dialog.language_en": "English",
-
-    "dialog.section.lookup": "ONLINE-JAHRESPRÜFUNG",
-    "dialog.order_label": "Reihenfolge",
-    "dialog.order.itunes_first": "iTunes → MusicBrainz (Empfohlen)",
-    "dialog.order.musicbrainz_first": "MusicBrainz → iTunes",
-    "dialog.order_hint": "Der zweite Dienst dient automatisch als Fallback bei Fehlern, Cooldown oder fehlendem Treffer.",
 
     "dialog.plex_enabled": "Plex Media Server aktivieren",
     "dialog.section.plex": "PLEX-VERBINDUNG",
@@ -175,6 +169,7 @@ STRINGS = {
     "game.btn.resume": "Fortsetzen",
     "game.btn.reveal": "Auflösen",
     "game.btn.back": "← Beenden && Einstellungen",
+    "game.log_toggle": "{prefix} AKTIVITÄTSPROTOKOLL",
 
     "game.card.idle": "Starte den ersten Song, sobald der Puffer gefüllt ist.",
     "game.card.mystery_title": "Song läuft – wer kennt Interpret, Titel &amp; Jahr?",
@@ -183,14 +178,11 @@ STRINGS = {
     "game.reveal.label_band": "Band:",
     "game.reveal.label_album": "Album:",
     "game.reveal.label_track": "Track:",
-    "game.reveal.source_mb_diff": "Jahr über MusicBrainz  •  Tag: {tag_year}",
-    "game.reveal.source_mb": "Jahr über MusicBrainz",
     "game.reveal.source_itunes_diff": "Jahr über iTunes  •  Tag: {tag_year}",
     "game.reveal.source_itunes": "Jahr über iTunes",
     "game.reveal.source_tag": "Jahr aus Metadaten",
     "game.reveal.source_unknown": "Kein Erscheinungsjahr in Metadaten",
     "game.reveal.sampler_itunes": "  •  Sampler-Infos über iTunes",
-    "game.reveal.sampler_mb": "  •  Sampler-Infos über MusicBrainz",
 
     # Aktivitätsprotokoll & Terminal-Ausgaben
     "log.config_read_error": "Konfiguration konnte nicht gelesen werden: {error}",
@@ -199,11 +191,9 @@ STRINGS = {
     "log.plex_enabled": "Plex Media Server wurde aktiviert.",
     "log.language_changed": "Sprache geändert auf: {language}.",
     "log.local_folder_selected": "Lokaler Ordner gewählt: {folder}",
-    "log.online_check_toggled": "Online-Originaljahr-Check ({order}) {state}.",
+    "log.online_check_toggled": "Online-Jahresprüfung (iTunes) {state}.",
     "log.state_enabled": "aktiviert",
     "log.state_disabled": "deaktiviert",
-    "log.order_itunes_first": "iTunes → MusicBrainz",
-    "log.order_musicbrainz_first": "MusicBrainz → iTunes",
     "log.plex_creds_missing": "Bitte per Plex-PIN anmelden oder Server-URL und Token in den Einstellungen hinterlegen.",
     "log.plex_connecting": "Verbinde mit Plex-Server...",
     "log.plex_connected": "Verbunden mit '{name}' ({hint}).",
@@ -223,7 +213,7 @@ STRINGS = {
     "log.scanning": "Scanne '{title}'...",
     "log.no_songs": "Keine Songs in '{title}' gefunden.",
     "log.songs_ready": "{count} Songs bereit.",
-    "log.online_check_active": "Online-Originaljahr-Check ({order}) ist aktiviert.",
+    "log.online_check_active": "Online-Jahresprüfung (iTunes) ist aktiv.",
     "log.preload_error": "Preload-Fehler: {error}",
     "log.quiz_start_error": "Fehler beim Starten des Quiz: {error}",
     "log.quiz_stopped": "Quiz beendet.",
@@ -232,14 +222,7 @@ STRINGS = {
     "log.pause_error": "Pause-Fehler: {error}",
     "log.resume_error": "Fortsetzen-Fehler: {error}",
 
-    # Online-APIs (MusicBrainz / iTunes / Enricher)
-    "log.mb_paused": "MusicBrainz pausiert (noch ~{seconds}s) – prüfe Fallback.",
-    "log.mb_retry": "MusicBrainz HTTP {status} – 1 Wiederholungsversuch in {delay:.1f}s …",
-    "log.mb_cooldown": "MusicBrainz weiterhin HTTP {status} nach Retry – Cooldown ({cooldown}s), prüfe Fallback.",
-    "log.mb_http": "MusicBrainz Hinweis: HTTP {status} – prüfe Fallback.",
-    "log.mb_unreachable": "MusicBrainz nicht erreichbar ({error}) – prüfe Fallback.",
-    "log.mb_invalid_json": "MusicBrainz Hinweis: Ungültige Antwort – prüfe Fallback.",
-
+    # Online-API (iTunes / Enricher)
     "log.itunes_paused": "iTunes pausiert (noch ~{seconds}s) – nutze Tag-Daten.",
     "log.itunes_limit": "iTunes-Limit erreicht (20/Min.) – nutze Tag-Daten.",
     "log.itunes_cooldown": "iTunes Rate-Limit/Überlastung (HTTP {status}) – kurze Pause ({cooldown}s), nutze Tag-Daten.",
@@ -253,13 +236,9 @@ STRINGS = {
     "enrich.note_artist": "Band: {artist}",
     "enrich.note_album": "Album: {album}",
     "enrich.prefix_itunes": "iTunes",
-    "enrich.prefix_itunes_fb": "iTunes-Fallback",
-    "enrich.prefix_mb": "MusicBrainz",
-    "enrich.prefix_mb_fb": "MusicBrainz-Fallback",
     "enrich.origin_plex": "Plex-Server",
     "enrich.origin_local": "Lokale Audiodatei",
     "enrich.service_itunes": "Apple iTunes Search API",
-    "enrich.service_mb": "MusicBrainz API",
     "enrich.terminal_loaded": "'{label}': {notes} geladen über {service}",
     "enrich.terminal_local": "'{label}': Daten geladen über Lokale Metadaten ({origin}, Jahr: {year})",
     "enrich.terminal_local_checked": "'{label}': Daten geladen über Lokale Metadaten ({origin}, Jahr: {year}) [geprüft via {service}]",

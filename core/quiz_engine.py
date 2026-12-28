@@ -8,7 +8,6 @@ from core.i18n import t
 from core.itunes import ITunesClient
 from core.metadata_enricher import MetadataEnricher, _terminal_print
 from core.models import MusicLibrary, TrackInfo
-from core.musicbrainz import MusicBrainzClient
 from providers.base import MusicProvider
 
 
@@ -28,14 +27,12 @@ class QuizEngine:
     def __init__(
         self,
         callbacks: QuizCallbacks,
-        musicbrainz_client: Optional[MusicBrainzClient] = None,
         itunes_client: Optional[ITunesClient] = None,
         enricher: Optional[MetadataEnricher] = None,
     ):
         self.callbacks = callbacks
-        self.mb_client = musicbrainz_client or MusicBrainzClient()
         self.itunes_client = itunes_client or ITunesClient()
-        self.enricher = enricher or MetadataEnricher(self.mb_client, self.itunes_client)
+        self.enricher = enricher or MetadataEnricher(self.itunes_client)
         self.song_queue: "queue.Queue[TrackInfo]" = queue.Queue()
         self.all_tracks: List[TrackInfo] = []
         self.remaining_tracks: List[TrackInfo] = []
@@ -65,8 +62,7 @@ class QuizEngine:
         provider: MusicProvider,
         library: MusicLibrary,
         queue_size: int = 3,
-        musicbrainz_enabled: bool = False,
-        year_lookup_order: str = "itunes_first",
+        online_check_enabled: bool = False,
     ) -> None:
         """Startet eine neue Quiz-Runde mit eigenem Stop-Event."""
         self.stop_event.set()
@@ -85,7 +81,7 @@ class QuizEngine:
 
         threading.Thread(
             target=self._scan_and_preload_loop,
-            args=(provider, library, self.queue_size, musicbrainz_enabled, year_lookup_order, stop_event),
+            args=(provider, library, self.queue_size, online_check_enabled, stop_event),
             daemon=True,
         ).start()
 
@@ -94,8 +90,7 @@ class QuizEngine:
         provider: MusicProvider,
         library: MusicLibrary,
         queue_size: int,
-        musicbrainz_enabled: bool,
-        year_lookup_order: str,
+        online_check_enabled: bool,
         stop_event: threading.Event,
     ) -> None:
         try:
@@ -114,13 +109,8 @@ class QuizEngine:
                 return
 
             self.callbacks.on_log(t("log.songs_ready", count=len(tracks)))
-            if musicbrainz_enabled:
-                order_label = (
-                    t("log.order_itunes_first")
-                    if year_lookup_order == "itunes_first"
-                    else t("log.order_musicbrainz_first")
-                )
-                self.callbacks.on_log(t("log.online_check_active", order=order_label))
+            if online_check_enabled:
+                self.callbacks.on_log(t("log.online_check_active"))
             self.callbacks.on_status(t("game.status.buffering"))
 
             while not stop_event.is_set():
@@ -133,14 +123,14 @@ class QuizEngine:
                         if stop_event.is_set():
                             return
 
-                        if musicbrainz_enabled:
+                        # Echtes Opt-in: ohne aktiven Haken keinerlei externe API-Abfragen
+                        if online_check_enabled:
                             self.enricher.enrich_track(
                                 track,
                                 stop_event=stop_event,
                                 log_cb=self.callbacks.on_log,
                                 update_year=True,
                                 update_sampler_metadata=track.is_sampler,
-                                order=year_lookup_order,
                             )
                             if stop_event.is_set():
                                 return

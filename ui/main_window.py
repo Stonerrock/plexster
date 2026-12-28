@@ -86,7 +86,9 @@ class PlexsterApp(QMainWindow):
 
         self.settings_page.source_mode_changed.connect(self._on_source_mode_changed)
         self.settings_page.local_folder_changed.connect(self._on_local_folder_changed)
-        self.settings_page.musicbrainz_toggled.connect(self._on_musicbrainz_toggled)
+        self.settings_page.online_check_toggled.connect(self._on_online_check_toggled)
+        self.settings_page.clear_log_requested.connect(self._clear_logs)
+        self.game_page.clear_log_requested.connect(self._clear_logs)
 
         self.settings_page.client_combo.currentIndexChanged.connect(self.check_start_readiness)
         self.settings_page.library_combo.currentIndexChanged.connect(self.check_start_readiness)
@@ -147,9 +149,15 @@ class PlexsterApp(QMainWindow):
         self._update_plex_summary()
         self._update_status_pill_for_mode()
 
+    def _clear_logs(self):
+        self.settings_page.debug_output.clear()
+        self.game_page.clear_log()
+
     def log_debug(self, msg: str):
         ts = datetime.now().strftime("%H:%M:%S")
-        self.settings_page.debug_output.append(f"[{ts}] {msg}")
+        line = f"[{ts}] {msg}"
+        self.settings_page.debug_output.append(line)
+        self.game_page.append_log(line)
 
     def _apply_loaded_config(self):
         self._restoring_config = True
@@ -163,7 +171,7 @@ class PlexsterApp(QMainWindow):
         self.game_page.set_queue_count(0, total=cfg.queue_size)
 
         self.settings_page.folder_input.setText(cfg.local_folder)
-        self.settings_page.musicbrainz_checkbox.setChecked(cfg.musicbrainz_enabled)
+        self.settings_page.online_check_checkbox.setChecked(cfg.online_year_check)
         self.settings_page.set_plex_enabled(cfg.plex_enabled)
         if cfg.plex_enabled:
             self.settings_page.set_source_mode(cfg.source_mode, emit_signal=False)
@@ -179,7 +187,7 @@ class PlexsterApp(QMainWindow):
             return
         self.cfg.source_mode = self.settings_page.current_source_mode()
         self.cfg.local_folder = self.settings_page.folder_input.text().strip()
-        self.cfg.musicbrainz_enabled = self.settings_page.musicbrainz_checkbox.isChecked()
+        self.cfg.online_year_check = self.settings_page.online_check_checkbox.isChecked()
         err = save_config(self.cfg)
         if err:
             self.debug_signal.emit(err)
@@ -278,7 +286,6 @@ class PlexsterApp(QMainWindow):
             token=self.cfg.token,
             server_id=self.cfg.plex_server_id,
             server_name=self.cfg.plex_server_name,
-            year_lookup_order=self.cfg.year_lookup_order,
             language=self.cfg.language,
             parent=self,
         )
@@ -292,7 +299,6 @@ class PlexsterApp(QMainWindow):
             token,
             server_id,
             server_name,
-            year_lookup_order,
             language,
         ) = dialog.get_values()
 
@@ -309,7 +315,6 @@ class PlexsterApp(QMainWindow):
         self.cfg.token = token
         self.cfg.plex_server_id = server_id
         self.cfg.plex_server_name = server_name
-        self.cfg.year_lookup_order = year_lookup_order
         self.cfg.language = language
         set_language(language)
 
@@ -370,14 +375,9 @@ class PlexsterApp(QMainWindow):
         self.check_start_readiness()
         self._persist_config()
 
-    def _on_musicbrainz_toggled(self, checked: bool):
+    def _on_online_check_toggled(self, checked: bool):
         state = t("log.state_enabled") if checked else t("log.state_disabled")
-        order_label = (
-            t("log.order_itunes_first")
-            if self.cfg.year_lookup_order == "itunes_first"
-            else t("log.order_musicbrainz_first")
-        )
-        self.log_debug(t("log.online_check_toggled", order=order_label, state=state))
+        self.log_debug(t("log.online_check_toggled", state=state))
         self._persist_config()
 
     def _set_plex_loading(self, loading: bool):
@@ -509,7 +509,7 @@ class PlexsterApp(QMainWindow):
 
     def start_game_logic(self):
         mode = self.settings_page.current_source_mode()
-        mb_enabled = self.settings_page.musicbrainz_checkbox.isChecked()
+        online_enabled = self.settings_page.online_check_checkbox.isChecked()
         self._persist_config()
 
         if mode == "local":
@@ -548,8 +548,7 @@ class PlexsterApp(QMainWindow):
             provider=provider,
             library=library,
             queue_size=self.cfg.queue_size,
-            musicbrainz_enabled=mb_enabled,
-            year_lookup_order=self.cfg.year_lookup_order,
+            online_check_enabled=online_enabled,
         )
 
     @Slot(int)

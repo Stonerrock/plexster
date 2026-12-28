@@ -23,21 +23,20 @@
   - Automatically discovers **Sonos speakers**, **remote Plex players**, and **local Plex clients** (deduplicated).
 - **Playback Controls:**
   - **Next Song**, **Pause / Resume** (local via `QMediaPlayer` and on external Plex clients via `mtype="music"`), and **Reveal**.
-- **Online Original-Year Check (`iTunes → MusicBrainz`):**
-  - Uses the free **Apple iTunes Search API** by default and falls back automatically to the free **[MusicBrainz API](https://musicbrainz.org)** on errors, rate limits, or missing matches.
-  - Lookup order can be switched in **Settings** (`iTunes → MusicBrainz (Recommended)` or `MusicBrainz → iTunes`).
+- **Optional Online Original-Year Check (Apple iTunes Search API):**
+  - Strictly **opt-in** in the Desktop and Proxmox/Docker editions (disabled by default; zero external requests unless checked).
+  - The MusicBrainz API was removed in `v1.3.0` due to persistent global `HTTP 503` overload. Tip: run free **[MusicBrainz Picard](https://picard.musicbrainz.org/)** once on your library to write `originaldate` / `TDOR` tags offline.
   - Generic tag guard: files with placeholder artists/titles (`V.A.`, `Various Artists`, `Unknown`, `Track 01`, `AudioTrack …`) are automatically skipped to avoid wrong matches.
-  - Strict rate limits:
-    - **iTunes:** Serialized with `threading.Lock`, **sliding window max. 20 requests / 60s**, and at least **3.1s** end-to-start interval.
-    - **MusicBrainz:** Serialized with `threading.Lock`, clear `User-Agent`, at least **1.5s** end-to-start interval, **1 automatic retry after 2.5s** on `HTTP 503`/`429`, and cooldown only after a failed retry.
+  - Strict rate limit: serialized with `threading.Lock`, **sliding window max. 20 requests / 60s**, and at least **3.1s** end-to-start interval.
   - In-memory caching only (no API data stored in the repository) and full offline fallback to local metadata.
-  - Clear **source badge on reveal:** shows `Year via iTunes`, `Year via MusicBrainz`, or `Year from metadata` (plus comparison to the tag year if older).
+  - Clear **source badge on reveal:** shows `Year via iTunes` or `Year from metadata` (plus comparison to the tag year if older).
   - Prints which service provided each song's data directly in the terminal (e.g. VS Code).
 - **Clean Settings & Clear Connection Status:**
-  - Language, lookup order, Plex login, server picker, and credentials live inside the central **Settings** dialog.
+  - Language, Plex login, server picker, and credentials live inside the central **Settings** dialog.
   - A color-coded **connection status button** in *1 • SOURCE* shows `Connect`, green `Connected`, or red `Check settings` (clicking opens Settings).
   - When Plex is disabled, `Plex Server` stays visible in the source switcher (grayed out) and opens Settings when clicked.
 - **Loading Indicators:** Both dropdowns clearly display `Loading …` / `Loading libraries …` while fetching Plex data.
+- **Collapsible Activity Log (Start & Quiz):** View and clear the live activity log both on the start screen and via the collapsible log panel during an active quiz (Desktop, Proxmox/Docker Web UI, and GitHub Pages).
 - **Non-Repeating Shuffle & Preloader:** Shuffles your source without immediate repeats and preloads upcoming songs in the background.
 - **Modern Dark Mode UI:** Plex-inspired palette, uniform reveal typography (`Band:`, `Album:`, `Track:`), round counter, buffer badge, and live activity log.
 
@@ -62,8 +61,7 @@ plexster/
 │   ├── config.py            # config.json load/save + env fallback
 │   ├── models.py            # TrackInfo, MusicLibrary, PlexServerInfo, PlayerDevice
 │   ├── itunes.py            # Apple iTunes Search API (20/min sliding window + lock)
-│   ├── musicbrainz.py       # MusicBrainz API (lock, 1.5s gap, 1x retry, cooldown)
-│   ├── metadata_enricher.py # Orchestrates iTunes <-> MusicBrainz -> tag + terminal log
+│   ├── metadata_enricher.py # Optional iTunes lookup -> tag fallback + terminal log
 │   └── quiz_engine.py       # Non-repeating shuffle, buffering & thread control
 ├── providers/               # GUI-independent music providers
 │   ├── base.py              # Abstract MusicProvider interface
@@ -159,11 +157,10 @@ All settings are stored locally in `config.json` (excluded by `.gitignore`). Use
   "queue_size": 3,
   "source_mode": "plex",
   "local_folder": "",
-  "musicbrainz_enabled": false,
+  "online_year_check": false,
   "plex_enabled": true,
   "plex_server_id": "",
   "plex_server_name": "",
-  "year_lookup_order": "itunes_first",
   "language": ""
 }
 ```
@@ -174,8 +171,7 @@ All settings are stored locally in `config.json` (excluded by `.gitignore`). Use
 - `queue_size`: Number of preloaded songs in the buffer (`1`–`10`, default: `3`).
 - `source_mode`: `"plex"` or `"local"`.
 - `local_folder`: Last selected local music folder.
-- `musicbrainz_enabled`: Enables the online original-year lookup (`true`/`false`).
-- `year_lookup_order`: `"itunes_first"` (default) or `"musicbrainz_first"`.
+- `online_year_check`: Enables the optional Apple iTunes original-year lookup (`true`/`false`, strict opt-in).
 - `plex_enabled`: `false` to keep Plex disabled (local folder mode by default; grayed `Plex Server` tab opens Settings).
 
 ---
@@ -186,10 +182,10 @@ All settings are stored locally in `config.json` (excluded by `.gitignore`). Use
 python plexster.py
 ```
 
-1. **Optional:** Open **Settings** to pick your language, configure (or disable) Plex, and choose the online lookup order.
+1. **Optional:** Open **Settings** to pick your language and configure (or disable) Plex.
 2. **Choose Source:** Switch between **Plex Server** and **Local Folder**.
-3. **Play:** Click **START QUIZ**, control playback with **Next Song** / **Pause** / **Resume**, and click **Reveal** to display the year (with source), **Band**, **Album**, and **Track**.
-4. **Terminal Log (e.g. VS Code):** Logs which service provided each buffered song (**Apple iTunes Search API**, **MusicBrainz API**, or **local metadata**).
+3. **Play:** Click **START QUIZ**, control playback with **Next Song** / **Pause** / **Resume**, click **Reveal** to display the year (with source), **Band**, **Album**, and **Track**, and expand the **Activity Log** anytime during the quiz.
+4. **Terminal Log (e.g. VS Code):** Logs which source provided each buffered song (**Apple iTunes Search API** or **local metadata**).
 
 ---
 
@@ -276,7 +272,7 @@ The executable will be written to `dist/Plexster.exe`. Place your `config.json` 
 
 ## External API Notice
 
-- The optional online original-year check in the **Desktop** and **Proxmox/Docker** editions is **strict opt-in** (disabled by default; no external requests are sent unless enabled). It uses the free **Apple iTunes Search API** and the free **[MusicBrainz](https://musicbrainz.org)** web API.
+- The optional online original-year check in the **Desktop** and **Proxmox/Docker** editions is **strict opt-in** (disabled by default; no external requests are sent unless enabled). It uses the free **Apple iTunes Search API**.
 - The **GitHub Pages** version (`docs/`) never contacts external metadata APIs and relies strictly on embedded tags / Plex metadata.
 - No fetched API data is persisted in the repository, and all rate limits are strictly enforced.
 - When offline or when no match is found, Plexster automatically falls back to local metadata.

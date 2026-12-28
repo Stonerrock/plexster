@@ -61,10 +61,10 @@ STRINGS = {
     "settings.client_label": "Playback Device",
     "settings.client_placeholder_loading": "Loading devices …",
     "settings.client_placeholder_empty": "Select playback device …",
-    "settings.online_check": "Verify original year online (iTunes / MusicBrainz)",
+    "settings.online_check": "Verify original year online (iTunes)",
     "settings.online_check_tip": (
-        "Asynchronously checks the earliest release year online while buffering "
-        "(default: iTunes → MusicBrainz, order configurable in Settings)."
+        "Optionally checks the earliest release year via the Apple iTunes Search API while buffering "
+        "(default: off)."
     ),
 
     "settings.section.log": "ACTIVITY LOG",
@@ -74,17 +74,11 @@ STRINGS = {
     # Settings dialog (PlexSettingsDialog)
     "dialog.window_title": "Settings – Plexster",
     "dialog.header": "SETTINGS",
-    "dialog.subtitle": "Language, online year lookup, and Plex connection (local, internet & VPN).",
+    "dialog.subtitle": "Language and Plex connection (local, internet & VPN).",
     "dialog.section.language": "SPRACHE / LANGUAGE",
     "dialog.language_label": "Language",
     "dialog.language_de": "Deutsch",
     "dialog.language_en": "English",
-
-    "dialog.section.lookup": "ONLINE YEAR LOOKUP",
-    "dialog.order_label": "Order",
-    "dialog.order.itunes_first": "iTunes → MusicBrainz (Recommended)",
-    "dialog.order.musicbrainz_first": "MusicBrainz → iTunes",
-    "dialog.order_hint": "The second service is automatically used as a fallback on errors, cooldown, or no match.",
 
     "dialog.plex_enabled": "Enable Plex Media Server",
     "dialog.section.plex": "PLEX CONNECTION",
@@ -175,6 +169,7 @@ STRINGS = {
     "game.btn.resume": "Resume",
     "game.btn.reveal": "Reveal",
     "game.btn.back": "← Exit && Settings",
+    "game.log_toggle": "{prefix} ACTIVITY LOG",
 
     "game.card.idle": "Start the first song once the buffer is ready.",
     "game.card.mystery_title": "Song is playing – guess artist, title &amp; year!",
@@ -183,14 +178,11 @@ STRINGS = {
     "game.reveal.label_band": "Band:",
     "game.reveal.label_album": "Album:",
     "game.reveal.label_track": "Track:",
-    "game.reveal.source_mb_diff": "Year via MusicBrainz  •  Tag: {tag_year}",
-    "game.reveal.source_mb": "Year via MusicBrainz",
     "game.reveal.source_itunes_diff": "Year via iTunes  •  Tag: {tag_year}",
     "game.reveal.source_itunes": "Year via iTunes",
     "game.reveal.source_tag": "Year from metadata",
     "game.reveal.source_unknown": "No release year in metadata",
     "game.reveal.sampler_itunes": "  •  Sampler info via iTunes",
-    "game.reveal.sampler_mb": "  •  Sampler info via MusicBrainz",
 
     # Activity log & terminal output
     "log.config_read_error": "Could not read configuration: {error}",
@@ -199,11 +191,9 @@ STRINGS = {
     "log.plex_enabled": "Plex Media Server was enabled.",
     "log.language_changed": "Language changed to: {language}.",
     "log.local_folder_selected": "Local folder selected: {folder}",
-    "log.online_check_toggled": "Online original-year check ({order}) {state}.",
+    "log.online_check_toggled": "Online original-year check (iTunes) {state}.",
     "log.state_enabled": "enabled",
     "log.state_disabled": "disabled",
-    "log.order_itunes_first": "iTunes → MusicBrainz",
-    "log.order_musicbrainz_first": "MusicBrainz → iTunes",
     "log.plex_creds_missing": "Please sign in with Plex PIN or configure Server URL and Token in Settings.",
     "log.plex_connecting": "Connecting to Plex server...",
     "log.plex_connected": "Connected to '{name}' ({hint}).",
@@ -223,7 +213,7 @@ STRINGS = {
     "log.scanning": "Scanning '{title}'...",
     "log.no_songs": "No songs found in '{title}'.",
     "log.songs_ready": "{count} songs ready.",
-    "log.online_check_active": "Online original-year check ({order}) is enabled.",
+    "log.online_check_active": "Online original-year check (iTunes) is enabled.",
     "log.preload_error": "Preload error: {error}",
     "log.quiz_start_error": "Failed to start quiz: {error}",
     "log.quiz_stopped": "Quiz stopped.",
@@ -232,14 +222,7 @@ STRINGS = {
     "log.pause_error": "Pause error: {error}",
     "log.resume_error": "Resume error: {error}",
 
-    # Online APIs (MusicBrainz / iTunes / Enricher)
-    "log.mb_paused": "MusicBrainz paused (~{seconds}s left) – trying fallback.",
-    "log.mb_retry": "MusicBrainz HTTP {status} – 1 retry in {delay:.1f}s …",
-    "log.mb_cooldown": "MusicBrainz still HTTP {status} after retry – cooldown ({cooldown}s), trying fallback.",
-    "log.mb_http": "MusicBrainz notice: HTTP {status} – trying fallback.",
-    "log.mb_unreachable": "MusicBrainz unreachable ({error}) – trying fallback.",
-    "log.mb_invalid_json": "MusicBrainz notice: invalid response – trying fallback.",
-
+    # Online API (iTunes / Enricher)
     "log.itunes_paused": "iTunes paused (~{seconds}s left) – using metadata.",
     "log.itunes_limit": "iTunes limit reached (20/min) – using metadata.",
     "log.itunes_cooldown": "iTunes rate limit/overload (HTTP {status}) – short pause ({cooldown}s), using metadata.",
@@ -253,13 +236,9 @@ STRINGS = {
     "enrich.note_artist": "Band: {artist}",
     "enrich.note_album": "Album: {album}",
     "enrich.prefix_itunes": "iTunes",
-    "enrich.prefix_itunes_fb": "iTunes fallback",
-    "enrich.prefix_mb": "MusicBrainz",
-    "enrich.prefix_mb_fb": "MusicBrainz fallback",
     "enrich.origin_plex": "Plex Server",
     "enrich.origin_local": "Local audio file",
     "enrich.service_itunes": "Apple iTunes Search API",
-    "enrich.service_mb": "MusicBrainz API",
     "enrich.terminal_loaded": "'{label}': {notes} loaded via {service}",
     "enrich.terminal_local": "'{label}': data loaded via local metadata ({origin}, year: {year})",
     "enrich.terminal_local_checked": "'{label}': data loaded via local metadata ({origin}, year: {year}) [checked via {service}]",

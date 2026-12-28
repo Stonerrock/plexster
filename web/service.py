@@ -27,12 +27,7 @@ def _now_hhmmss() -> str:
 
 
 def _format_year_source(track: TrackInfo) -> str:
-    if track.year_source == "musicbrainz":
-        if track.tag_year is not None and track.original_year != track.tag_year:
-            source_text = t("game.reveal.source_mb_diff", tag_year=track.tag_year)
-        else:
-            source_text = t("game.reveal.source_mb")
-    elif track.year_source == "itunes":
+    if track.year_source == "itunes":
         if track.tag_year is not None and track.original_year != track.tag_year:
             source_text = t("game.reveal.source_itunes_diff", tag_year=track.tag_year)
         else:
@@ -44,8 +39,6 @@ def _format_year_source(track: TrackInfo) -> str:
 
     if track.metadata_source == "itunes":
         source_text += t("game.reveal.sampler_itunes")
-    elif track.metadata_source == "musicbrainz" or track.metadata_from_musicbrainz:
-        source_text += t("game.reveal.sampler_mb")
     return source_text
 
 
@@ -217,11 +210,10 @@ class PlexsterWebService:
                     "queue_size": self._config.queue_size,
                     "source_mode": effective_source,
                     "local_folder": self._config.local_folder,
-                    "musicbrainz_enabled": self._config.musicbrainz_enabled,
+                    "online_year_check": self._config.online_year_check,
                     "plex_enabled": self._config.plex_enabled,
                     "plex_server_id": self._config.plex_server_id,
                     "plex_server_name": self._config.plex_server_name,
-                    "year_lookup_order": self._config.year_lookup_order,
                     "language": self._config.language,
                 },
                 "plex": {
@@ -313,22 +305,13 @@ class PlexsterWebService:
             if "queue_size" in payload:
                 self._config.queue_size = clamp_queue_size(payload["queue_size"])
 
-            if "musicbrainz_enabled" in payload:
-                new_mb = bool(payload["musicbrainz_enabled"])
-                if new_mb != self._config.musicbrainz_enabled:
-                    self._config.musicbrainz_enabled = new_mb
-                    order_label = (
-                        t("log.order_itunes_first")
-                        if self._config.year_lookup_order == "itunes_first"
-                        else t("log.order_musicbrainz_first")
-                    )
-                    state_txt = t("log.state_enabled") if new_mb else t("log.state_disabled")
-                    self._append_log(t("log.online_check_toggled", order=order_label, state=state_txt))
-
-            if "year_lookup_order" in payload:
-                order = str(payload.get("year_lookup_order", "")).strip().lower()
-                if order in ("itunes_first", "musicbrainz_first"):
-                    self._config.year_lookup_order = order
+            if "online_year_check" in payload or "musicbrainz_enabled" in payload:
+                raw_flag = payload.get("online_year_check", payload.get("musicbrainz_enabled"))
+                new_flag = bool(raw_flag)
+                if new_flag != self._config.online_year_check:
+                    self._config.online_year_check = new_flag
+                    state_txt = t("log.state_enabled") if new_flag else t("log.state_disabled")
+                    self._append_log(t("log.online_check_toggled", state=state_txt))
 
             if "url" in payload:
                 self._config.url = str(payload.get("url", "")).strip()
@@ -757,8 +740,10 @@ class PlexsterWebService:
 
             if "queue_size" in payload:
                 self._config.queue_size = clamp_queue_size(payload["queue_size"])
-            if "musicbrainz_enabled" in payload:
-                self._config.musicbrainz_enabled = bool(payload["musicbrainz_enabled"])
+            if "online_year_check" in payload or "musicbrainz_enabled" in payload:
+                self._config.online_year_check = bool(
+                    payload.get("online_year_check", payload.get("musicbrainz_enabled"))
+                )
             if "local_folder" in payload and str(payload["local_folder"]).strip():
                 candidate_folder = str(payload["local_folder"]).strip()
                 music_root = _get_music_root()
@@ -804,15 +789,13 @@ class PlexsterWebService:
             self._status_text = t("game.status.scanning")
 
             queue_size = self._config.queue_size
-            mb_enabled = self._config.musicbrainz_enabled
-            order = self._config.year_lookup_order
+            online_enabled = self._config.online_year_check
 
         self._engine.start_session(
             provider=provider,
             library=library,
             queue_size=queue_size,
-            musicbrainz_enabled=mb_enabled,
-            year_lookup_order=order,
+            online_check_enabled=online_enabled,
         )
         return True, "", self.get_state()
 

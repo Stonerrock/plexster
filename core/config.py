@@ -48,11 +48,10 @@ class AppConfig:
     queue_size: int = DEFAULT_QUEUE_SIZE
     source_mode: str = "plex"  # "plex" | "local"
     local_folder: str = ""
-    musicbrainz_enabled: bool = False
+    online_year_check: bool = False
     plex_enabled: bool = True
     plex_server_id: str = ""
     plex_server_name: str = ""
-    year_lookup_order: str = "itunes_first"  # "itunes_first" | "musicbrainz_first"
     language: str = ""  # "" = Systemsprache erkennen, sonst "de" | "en"
 
 
@@ -88,10 +87,6 @@ def load_config(path: Optional[str] = None) -> Tuple[AppConfig, Optional[str]]:
     if not plex_enabled:
         source_mode = "local"
 
-    year_lookup_order = str(raw.get("year_lookup_order", "itunes_first")).strip().lower()
-    if year_lookup_order not in ("itunes_first", "musicbrainz_first"):
-        year_lookup_order = "itunes_first"
-
     language = str(raw.get("language", "")).strip().lower()
     if language not in SUPPORTED_LANGUAGES:
         language = detect_system_language()
@@ -102,11 +97,10 @@ def load_config(path: Optional[str] = None) -> Tuple[AppConfig, Optional[str]]:
     cfg.queue_size = clamp_queue_size(raw.get("queue_size", DEFAULT_QUEUE_SIZE))
     cfg.source_mode = source_mode
     cfg.local_folder = str(raw.get("local_folder", "")).strip()
-    cfg.musicbrainz_enabled = bool(raw.get("musicbrainz_enabled", False))
+    cfg.online_year_check = bool(raw.get("online_year_check", raw.get("musicbrainz_enabled", False)))
     cfg.plex_enabled = plex_enabled
     cfg.plex_server_id = str(raw.get("plex_server_id", "")).strip()
     cfg.plex_server_name = str(raw.get("plex_server_name", "")).strip()
-    cfg.year_lookup_order = year_lookup_order
     cfg.language = language
     return cfg, error
 
@@ -114,7 +108,6 @@ def load_config(path: Optional[str] = None) -> Tuple[AppConfig, Optional[str]]:
 def save_config(cfg: AppConfig, path: Optional[str] = None) -> Optional[str]:
     """Speichert die Konfiguration formatiert als UTF-8 JSON."""
     target_path = path if path is not None else get_config_file()
-    order = cfg.year_lookup_order if cfg.year_lookup_order in ("itunes_first", "musicbrainz_first") else "itunes_first"
     lang = cfg.language if cfg.language in SUPPORTED_LANGUAGES else detect_system_language()
     payload = {
         "url": cfg.url.strip(),
@@ -122,11 +115,10 @@ def save_config(cfg: AppConfig, path: Optional[str] = None) -> Optional[str]:
         "queue_size": clamp_queue_size(cfg.queue_size),
         "source_mode": cfg.source_mode if cfg.source_mode in ("plex", "local") else "plex",
         "local_folder": cfg.local_folder.strip(),
-        "musicbrainz_enabled": bool(cfg.musicbrainz_enabled),
+        "online_year_check": bool(cfg.online_year_check),
         "plex_enabled": bool(cfg.plex_enabled),
         "plex_server_id": cfg.plex_server_id.strip(),
         "plex_server_name": cfg.plex_server_name.strip(),
-        "year_lookup_order": order,
         "language": lang,
     }
     try:

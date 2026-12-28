@@ -103,6 +103,8 @@
 
     $("sectionLogTitle").textContent = tr("settings.section.log");
     $("clearLogBtn").textContent = tr("settings.clear_log");
+    $("gameSectionLogTitle").textContent = tr("settings.section.log");
+    $("gameClearLogBtn").textContent = tr("settings.clear_log");
     $("startQuizBtn").textContent = tr("settings.start_btn");
     $("pwaHintText").textContent = tr("web.pwa_hint");
 
@@ -277,23 +279,29 @@
     }
 
     // Online check
-    $("onlineCheckInput").checked = Boolean(cfg.musicbrainz_enabled);
+    $("onlineCheckInput").checked = Boolean(cfg.online_year_check);
 
-    // Activity logs
-    const logContainer = $("logContainer");
-    logContainer.innerHTML = "";
-    for (const entry of state.logs || []) {
-      const line = document.createElement("div");
-      line.className = "log-line";
-      const ts = document.createElement("span");
-      ts.className = "log-time";
-      ts.textContent = entry.time;
-      const txt = document.createTextNode(entry.text);
-      line.appendChild(ts);
-      line.appendChild(txt);
-      logContainer.appendChild(line);
+    renderLogs();
+  }
+
+  function renderLogs() {
+    const entries = state && Array.isArray(state.logs) ? state.logs : [];
+    for (const cid of ["logContainer", "gameLogContainer"]) {
+      const container = $(cid);
+      if (!container) continue;
+      container.innerHTML = "";
+      for (const entry of entries) {
+        const line = document.createElement("div");
+        line.className = "log-line";
+        const ts = document.createElement("span");
+        ts.className = "log-time";
+        ts.textContent = entry.time;
+        line.appendChild(ts);
+        line.appendChild(document.createTextNode(entry.text));
+        container.appendChild(line);
+      }
+      container.scrollTop = container.scrollHeight;
     }
-    logContainer.scrollTop = logContainer.scrollHeight;
   }
 
   function renderGameView(forceAudioSync) {
@@ -319,6 +327,8 @@
       $("revealAlbumValue").textContent = g.reveal.album || "—";
       $("revealTrackValue").textContent = g.reveal.track || "—";
     }
+
+    renderLogs();
 
     $("nextSongBtn").disabled = g.queue_count <= 0;
     $("revealBtn").disabled = !g.has_track || g.revealed;
@@ -388,12 +398,6 @@
     $("dialogSubtitle").textContent = tr("dialog.subtitle");
     $("dialogLangSection").textContent = tr("dialog.section.language");
     $("dialogLangLabel").textContent = tr("dialog.language_label");
-    $("dialogLookupSection").textContent = tr("dialog.section.lookup");
-    $("dialogOrderLabel").textContent = tr("dialog.order_label");
-    const orderSelect = $("dialogOrderSelect");
-    orderSelect.options[0].textContent = tr("dialog.order.itunes_first");
-    orderSelect.options[1].textContent = tr("dialog.order.musicbrainz_first");
-    $("dialogOrderHint").textContent = tr("dialog.order_hint");
 
     $("dialogPlexEnabledLabel").textContent = tr("dialog.plex_enabled");
     $("dialogPlexSection").textContent = tr("dialog.section.plex");
@@ -466,7 +470,6 @@
     helpExpanded = false;
 
     $("dialogLangSelect").value = state.lang;
-    $("dialogOrderSelect").value = cfg.year_lookup_order || "itunes_first";
     $("dialogPlexEnabled").checked = Boolean(cfg.plex_enabled);
     $("dialogPlexFields").classList.toggle("hidden", !cfg.plex_enabled);
     $("dialogUrlInput").value = cfg.url || "";
@@ -644,17 +647,19 @@
     $("onlineCheckInput").addEventListener("change", async (e) => {
       state = await apiJson("/api/settings", {
         method: "POST",
-        body: JSON.stringify({ musicbrainz_enabled: Boolean(e.target.checked) }),
+        body: JSON.stringify({ online_year_check: Boolean(e.target.checked) }),
       });
       render(false);
     });
 
-    $("clearLogBtn").addEventListener("click", async (e) => {
+    const handleClearLogs = async (e) => {
       e.preventDefault();
       e.stopPropagation();
       state = await apiJson("/api/logs/clear", { method: "POST" });
       render(false);
-    });
+    };
+    $("clearLogBtn").addEventListener("click", handleClearLogs);
+    $("gameClearLogBtn").addEventListener("click", handleClearLogs);
 
     $("startQuizBtn").addEventListener("click", async () => {
       $("startErrorBanner").classList.add("hidden");
@@ -665,7 +670,7 @@
             source_mode: state.config.source_mode,
             library_id: $("librarySelect").value,
             device_id: $("deviceSelect").value || "browser",
-            musicbrainz_enabled: $("onlineCheckInput").checked,
+            online_year_check: $("onlineCheckInput").checked,
             local_folder: state.config.local_folder,
           }),
         });
@@ -833,7 +838,6 @@
       const serverName = serverId ? (sel.selectedOptions[0]?.dataset?.serverName || "") : "";
       const payload = {
         language: $("dialogLangSelect").value,
-        year_lookup_order: $("dialogOrderSelect").value,
         plex_enabled: $("dialogPlexEnabled").checked,
         url: $("dialogUrlInput").value.trim(),
         plex_server_id: serverId,

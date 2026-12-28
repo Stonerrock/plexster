@@ -2,6 +2,9 @@
 
 🇬🇧 [English](README.md) | 🇩🇪 Deutsch
 
+> **▶ Direkt im Browser testen (GitHub Pages):** [https://stonerrock.github.io/plexster/](https://stonerrock.github.io/plexster/)  
+> Läuft **100 % lokal in deinem Browser** – keine Musikdateien oder Plex-Zugangsdaten werden hochgeladen.
+
 **Plexster** ist ein Desktop-Musik-Quiz im Hitster-Stil für deinen **Plex Media Server** (lokal im Heimnetz oder über das Internet) oder einen **lokalen Musik-Ordner** – geschrieben in Python mit PySide6, PlexAPI und Mutagen. Die Kernlogik ist sauber von der Oberfläche getrennt (`core/`, `providers/`, `ui/`), damit sie perspektivisch auch in einer mobilen App wiederverwendet werden kann.
 
 ---
@@ -70,6 +73,13 @@ plexster/
 │   ├── app.py               # REST-API, Audio-Proxy & statische PWA-Routen
 │   ├── service.py           # Thread-sicherer QuizEngine-Wrapper & PIN-Login
 │   └── static/              # Responsives Dark-Mode-HTML/CSS/JS, Icon & Manifest
+├── docs/                    # Client-Side GitHub-Pages-Web-App (ohne Server/Upload)
+│   ├── index.html           # Startseite (relative Pfade für /plexster/-Unterpfad)
+│   ├── app.js               # Browser-Quiz-Engine, Audio & Einstellungs-Logik
+│   ├── tags.js              # Reiner JS-Tag-Reader (MP3, FLAC, M4A, OGG, WAV)
+│   ├── online-lookup.js     # iTunes (JSONP) & MusicBrainz mit Rate-Limits
+│   ├── plex.js              # Direkter Browser-Plex-PIN-Login & HTTPS-Stream-Client
+│   └── i18n.js              # Zweisprachiger DE/EN-Katalog (localStorage)
 └── ui/                      # PySide6-Desktop-Oberfläche
     ├── main_window.py       # Hauptfenster (verbindet UI, Player & QuizEngine)
     ├── settings_page.py     # Startbildschirm (Quelle, Quiz-Optionen, Lade-Status & Protokoll)
@@ -239,6 +249,12 @@ services:
 Starten mit `docker compose up -d` (oder `docker compose up -d --build` für lokalen Build aus der `Dockerfile`) und dann `http://<host-ip>:8080` öffnen.
 
 > **PWA-Tipp:** Für die volle Homescreen-Installation als eigenständige App auf iOS/Android empfiehlt sich **HTTPS** (z. B. über Nginx Proxy Manager, Caddy oder Traefik vor Port `8080`).
+
+### Option C: Öffentliche Client-Side-Web-App (GitHub Pages)
+
+Der Ordner `docs/` enthält eine reine HTML/CSS/JS-Version von Plexster ohne Build-System für **GitHub Pages** (`https://stonerrock.github.io/plexster/`). Jeder Besucher spielt komplett lokal im eigenen Browser mit dem eigenen Musik-Ordner (oder dem eigenen Plex-Account per PIN-Login über HTTPS/`*.plex.direct`) – ohne Server-Traffic und ohne Upload.
+
+Einmalig auf GitHub aktivieren: **Settings → Pages → Build and deployment → Deploy from a branch → Branch: `main`, Folder: `/docs` → Save**.
 
 ---
 

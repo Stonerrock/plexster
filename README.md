@@ -2,6 +2,9 @@
 
 🇬🇧 English | 🇩🇪 [Deutsch](README.de.md)
 
+> **▶ Try it live in your browser (GitHub Pages):** [https://stonerrock.github.io/plexster/](https://stonerrock.github.io/plexster/)  
+> Runs **100% locally inside your browser** – no music files or Plex credentials are ever uploaded.
+
 **Plexster** is a Hitster-style desktop music quiz for your **Plex Media Server** (local network or over the internet) or a **local music folder** – built with Python, PySide6, PlexAPI, and Mutagen. The core logic is cleanly separated from the UI (`core/`, `providers/`, `ui/`) so it can be reused in a mobile app in the future.
 
 ---
@@ -70,6 +73,13 @@ plexster/
 │   ├── app.py               # REST API, audio proxy & static PWA routes
 │   ├── service.py           # Thread-safe QuizEngine wrapper & PIN login flow
 │   └── static/              # Dark-mode responsive HTML/CSS/JS, icon & manifest
+├── docs/                    # Client-side GitHub Pages Web-App (zero backend/upload)
+│   ├── index.html           # Entry page (relative paths for /plexster/ subpath)
+│   ├── app.js               # Browser quiz engine, audio & settings controller
+│   ├── tags.js              # Pure JS tag reader (MP3, FLAC, M4A, OGG, WAV)
+│   ├── online-lookup.js     # iTunes (JSONP) & MusicBrainz rate-limited lookup
+│   ├── plex.js              # Direct browser Plex PIN login & HTTPS stream client
+│   └── i18n.js              # Bilingual DE/EN catalog (localStorage)
 └── ui/                      # PySide6 desktop UI
     ├── main_window.py       # Main window wiring UI, playback & QuizEngine
     ├── settings_page.py     # Start screen (source, quiz options, loading & log)
@@ -239,6 +249,12 @@ services:
 Start with `docker compose up -d` (or `docker compose up -d --build` to build locally from `Dockerfile`), then open `http://<host-ip>:8080`.
 
 > **PWA tip:** Modern mobile browsers offer full standalone PWA installation over **HTTPS** (e.g. via Nginx Proxy Manager, Caddy, or Traefik in front of port `8080`).
+
+### Option C: Public Client-Side Web-App (GitHub Pages)
+
+The `docs/` folder contains a zero-build, pure HTML/CSS/JS version of Plexster hosted directly via **GitHub Pages** (`https://stonerrock.github.io/plexster/`). Every visitor plays strictly inside their own browser with their own music folder (or their own Plex account via PIN login over HTTPS/`*.plex.direct`) – zero server traffic and zero uploads.
+
+To enable it once in GitHub: **Settings → Pages → Build and deployment → Deploy from a branch → Branch: `main`, Folder: `/docs` → Save**.
 
 ---
 

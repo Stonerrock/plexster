@@ -19,6 +19,7 @@ __pycache__
 *.csv
 *.log
 deploy
+docs
 .vscode
 .idea
 .DS_Store

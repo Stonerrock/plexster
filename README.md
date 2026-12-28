@@ -79,6 +79,12 @@ plexster/
 
 ## Installation
 
+### Option A: Pre-built Windows Executable (Recommended)
+
+Windows users can download the ready-to-run `Plexster.exe` or portable `.zip` directly from the [GitHub Releases](https://github.com/Stonerrock/plexster/releases) page – no Python installation required.
+
+### Option B: Run from Source
+
 1. Clone the repository:
    ```bash
    git clone https://github.com/Stonerrock/plexster.git
@@ -167,6 +173,10 @@ python plexster.py
 ---
 
 ## Optional: Build Windows Executable
+
+Pushing a version tag matching `v*` (e.g. `v1.2.0`) automatically builds `Plexster.exe`, packages a portable ZIP with checksums, and publishes a GitHub Release via [`.github/workflows/release.yml`](.github/workflows/release.yml).
+
+To build it locally instead:
 
 ```bash
 pip install pyinstaller

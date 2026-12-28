@@ -98,7 +98,6 @@
     $("sectionQuizTitle").textContent = tr("settings.section.quiz");
     $("libraryLabel").textContent = tr("settings.library_label");
     $("clientLabel").textContent = tr("settings.client_label");
-    $("queueSizeLabel").textContent = tr("web.queue_size_label");
     $("onlineCheckLabel").textContent = tr("settings.online_check");
     $("onlineCheckLabel").title = tr("settings.online_check_tip");
 
@@ -277,8 +276,7 @@
       devSelect.value = currentDevVal;
     }
 
-    // Queue size & online check
-    $("queueSizeSelect").value = String(cfg.queue_size || 3);
+    // Online check
     $("onlineCheckInput").checked = Boolean(cfg.musicbrainz_enabled);
 
     // Activity logs
@@ -643,14 +641,6 @@
       render(false);
     });
 
-    $("queueSizeSelect").addEventListener("change", async (e) => {
-      state = await apiJson("/api/settings", {
-        method: "POST",
-        body: JSON.stringify({ queue_size: Number(e.target.value) }),
-      });
-      render(false);
-    });
-
     $("onlineCheckInput").addEventListener("change", async (e) => {
       state = await apiJson("/api/settings", {
         method: "POST",
@@ -675,7 +665,6 @@
             source_mode: state.config.source_mode,
             library_id: $("librarySelect").value,
             device_id: $("deviceSelect").value || "browser",
-            queue_size: Number($("queueSizeSelect").value),
             musicbrainz_enabled: $("onlineCheckInput").checked,
             local_folder: state.config.local_folder,
           }),

@@ -134,8 +134,8 @@ def _parse_retry_after(header_value: Optional[str], default_seconds: float = 10.
 class MusicBrainzClient:
     """Abfrage von Originaljahr, Band und Original-Album über die MusicBrainz API."""
 
-    USER_AGENT = "Plexster/1.0 (https://github.com/Stonerrock/plexster)"
-    ENDPOINT = "https://musicbrainz.org/ws/2/recording/"
+    USER_AGENT = "Plexster/1.2 ( https://github.com/Stonerrock/plexster )"
+    ENDPOINT = "https://musicbrainz.org/ws/2/recording"
     MIN_INTERVAL_SECONDS = 1.5  # strikt zwischen Ende einer Anfrage und Start der nächsten
     RETRY_DELAY_SECONDS = 2.5   # 1 automatischer Retry bei HTTP 503/429
     RATE_LIMIT_COOLDOWN_SECONDS = 10.0

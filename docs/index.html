@@ -61,7 +61,7 @@
       </div>
 
       <!-- 2 • QUIZ CONFIGURATION -->
-      <div class="card">
+      <div id="quizConfigCard" class="card hidden">
         <div class="card-header">
           <h2 id="sectionQuizTitle" class="section-title"></h2>
           <button id="refreshListsBtn" type="button" class="btn btn-ghost btn-sm hidden"></button>
@@ -74,29 +74,6 @@
           </div>
           <select id="librarySelect" class="select-input"></select>
         </div>
-
-        <div class="field-group">
-          <div class="label-row">
-            <label id="queueSizeLabel" for="queueSizeSelect" class="field-label"></label>
-          </div>
-          <select id="queueSizeSelect" class="select-input">
-            <option value="1">1</option>
-            <option value="2">2</option>
-            <option value="3" selected>3</option>
-            <option value="4">4</option>
-            <option value="5">5</option>
-            <option value="6">6</option>
-            <option value="7">7</option>
-            <option value="8">8</option>
-            <option value="9">9</option>
-            <option value="10">10</option>
-          </select>
-        </div>
-
-        <label class="checkbox-row">
-          <input id="onlineCheckInput" type="checkbox" class="checkbox-input" />
-          <span id="onlineCheckLabel"></span>
-        </label>
       </div>
 
       <div id="startErrorBanner" class="error-banner hidden"></div>
@@ -198,18 +175,6 @@
         </div>
 
         <div class="modal-section">
-          <h3 id="dialogLookupSection" class="section-title"></h3>
-          <div class="field-group">
-            <label id="dialogOrderLabel" for="dialogOrderSelect" class="field-label"></label>
-            <select id="dialogOrderSelect" class="select-input">
-              <option value="itunes_first"></option>
-              <option value="musicbrainz_first"></option>
-            </select>
-          </div>
-          <p id="dialogOrderHint" class="hint-text"></p>
-        </div>
-
-        <div class="modal-section">
           <label class="checkbox-row">
             <input id="dialogPlexEnabled" type="checkbox" class="checkbox-input" />
             <span id="dialogPlexEnabledLabel"></span>
@@ -279,7 +244,6 @@
 
   <script src="./i18n.js"></script>
   <script src="./tags.js"></script>
-  <script src="./online-lookup.js"></script>
   <script src="./plex.js"></script>
   <script src="./app.js"></script>
 </body>

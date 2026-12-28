@@ -133,7 +133,7 @@ class QuizEngine:
                         if stop_event.is_set():
                             return
 
-                        if musicbrainz_enabled or track.is_sampler:
+                        if musicbrainz_enabled:
                             self.enricher.enrich_track(
                                 track,
                                 stop_event=stop_event,

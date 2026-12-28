@@ -3,18 +3,15 @@
   "use strict";
 
   const CONFIG_KEY = "plexster_pages_config";
+  const BUFFER_SIZE = 3;
   const $ = (id) => document.getElementById(id);
   const { t, getLanguage, setLanguage } = window.PlexsterI18n;
   const Tags = window.PlexsterTags;
-  const Lookup = window.PlexsterOnlineLookup;
   const Plex = window.PlexsterPlex;
 
   function loadConfig() {
     const defaults = {
       sourceMode: "local",
-      queueSize: 3,
-      onlineCheck: false,
-      yearLookupOrder: "itunes_first",
       plexEnabled: true,
       plexToken: "",
       plexUrl: "",
@@ -26,11 +23,12 @@
       if (raw && typeof raw === "object") {
         return {
           ...defaults,
-          ...raw,
-          queueSize: Math.max(1, Math.min(10, Number(raw.queueSize) || 3)),
           sourceMode: raw.sourceMode === "plex" ? "plex" : "local",
-          yearLookupOrder: raw.yearLookupOrder === "musicbrainz_first" ? "musicbrainz_first" : "itunes_first",
           plexEnabled: raw.plexEnabled !== false,
+          plexToken: typeof raw.plexToken === "string" ? raw.plexToken : "",
+          plexUrl: typeof raw.plexUrl === "string" ? raw.plexUrl : "",
+          plexServerId: typeof raw.plexServerId === "string" ? raw.plexServerId : "",
+          plexServerName: typeof raw.plexServerName === "string" ? raw.plexServerName : "",
         };
       }
     } catch (_) {}
@@ -105,37 +103,22 @@
   }
 
   function formatYearSource(track) {
-    let text = "";
-    if (track.yearSource === "musicbrainz") {
-      text = track.tagYear !== null && track.originalYear !== track.tagYear
-        ? t("game.reveal.source_mb_diff", { tag_year: track.tagYear })
-        : t("game.reveal.source_mb");
-    } else if (track.yearSource === "itunes") {
-      text = track.tagYear !== null && track.originalYear !== track.tagYear
-        ? t("game.reveal.source_itunes_diff", { tag_year: track.tagYear })
-        : t("game.reveal.source_itunes");
-    } else if (track.tagYear !== null) {
-      text = t("game.reveal.source_tag");
-    } else {
-      text = t("game.reveal.source_unknown");
-    }
-    if (track.metadataSource === "itunes") text += t("game.reveal.sampler_itunes");
-    else if (track.metadataSource === "musicbrainz") text += t("game.reveal.sampler_mb");
-    return text;
+    return track.tagYear !== null && track.tagYear !== undefined
+      ? t("game.reveal.source_tag")
+      : t("game.reveal.source_unknown");
   }
 
   function displayYear(track) {
-    if (track.originalYear !== null && track.originalYear !== undefined) return String(track.originalYear);
     if (track.tagYear !== null && track.tagYear !== undefined) return String(track.tagYear);
     return "—";
   }
 
   function displayArtist(track) {
-    return track.originalArtist || track.artist || t("common.unknown");
+    return track.artist || t("common.unknown");
   }
 
   function displayAlbum(track) {
-    return track.originalAlbum || track.album || "—";
+    return track.album || "—";
   }
 
   function hasPlexCreds() {
@@ -209,6 +192,7 @@
 
     $("localSourcePanel").classList.toggle("hidden", !isLocal);
     $("plexSourcePanel").classList.toggle("hidden", isLocal || !config.plexEnabled);
+    $("quizConfigCard").classList.toggle("hidden", isLocal);
     $("libraryRow").classList.toggle("hidden", isLocal);
     $("refreshListsBtn").classList.toggle("hidden", isLocal);
 
@@ -294,12 +278,6 @@
       }
     }
 
-    $("queueSizeLabel").textContent = t("web.queue_size_label");
-    $("queueSizeSelect").value = String(config.queueSize);
-    $("onlineCheckLabel").textContent = t("settings.online_check");
-    $("onlineCheckLabel").title = t("settings.online_check_tip");
-    $("onlineCheckInput").checked = Boolean(config.onlineCheck);
-
     $("sectionLogTitle").textContent = t("settings.section.log");
     $("clearLogBtn").textContent = t("settings.clear_log");
     $("startQuizBtn").textContent = t("settings.start_btn");
@@ -309,7 +287,7 @@
 
   function renderGameView() {
     $("roundBadge").textContent = t("game.round", { count: roundCount });
-    $("bufferBadge").textContent = t("game.buffer", { count: songQueue.length, total: config.queueSize });
+    $("bufferBadge").textContent = t("game.buffer", { count: songQueue.length, total: BUFFER_SIZE });
     $("gamePlayerInfo").textContent = t("game.player_info", { source: activeSourceLabel || "-" });
     $("gameStatusText").textContent = t(statusKey);
 
@@ -438,7 +416,7 @@
 
   async function fillBuffer(abortSignal) {
     while (!abortSignal.aborted && gameActive) {
-      if (songQueue.length < config.queueSize) {
+      if (songQueue.length < BUFFER_SIZE) {
         const raw = pickNextRawTrack();
         if (!raw) break;
         try {
@@ -455,24 +433,11 @@
               albumArtist: meta.albumArtist,
               isSampler: meta.isSampler,
               tagYear: meta.tagYear,
-              originalYear: null,
-              originalArtist: "",
-              originalAlbum: "",
               yearSource: meta.tagYear !== null ? "tag" : "unknown",
-              metadataSource: "",
               source: "local",
             };
           } else {
             track = { ...raw };
-          }
-
-          if (config.onlineCheck || track.isSampler) {
-            await Lookup.enrichTrack(track, {
-              order: config.yearLookupOrder,
-              logCb: addLog,
-              signal: abortSignal,
-            });
-            if (abortSignal.aborted) return;
           }
 
           songQueue.push(track);
@@ -483,7 +448,7 @@
         } catch (err) {
           addLog(t("log.preload_error", { error: err.message || err }));
         }
-        await new Promise((r) => setTimeout(r, 150));
+        await new Promise((r) => setTimeout(r, 120));
       } else {
         await new Promise((r) => setTimeout(r, 500));
       }
@@ -541,12 +506,6 @@
       }));
       remainingTracks = shuffle([...allTracks]);
       addLog(t("log.songs_ready", { count: allTracks.length }));
-      if (config.onlineCheck) {
-        const orderLabel = config.yearLookupOrder === "itunes_first"
-          ? t("log.order_itunes_first")
-          : t("log.order_musicbrainz_first");
-        addLog(t("log.online_check_active", { order: orderLabel }));
-      }
       statusKey = "game.status.buffering";
       render();
       fillBuffer(signal);
@@ -567,12 +526,6 @@
           return;
         }
         addLog(t("log.songs_ready", { count: tracks.length }));
-        if (config.onlineCheck) {
-          const orderLabel = config.yearLookupOrder === "itunes_first"
-            ? t("log.order_itunes_first")
-            : t("log.order_musicbrainz_first");
-          addLog(t("log.online_check_active", { order: orderLabel }));
-        }
         statusKey = "game.status.buffering";
         render();
         fillBuffer(signal);
@@ -678,12 +631,6 @@
     $("dialogSubtitle").textContent = t("dialog.subtitle");
     $("dialogLangSection").textContent = t("dialog.section.language");
     $("dialogLangLabel").textContent = t("dialog.language_label");
-    $("dialogLookupSection").textContent = t("dialog.section.lookup");
-    $("dialogOrderLabel").textContent = t("dialog.order_label");
-    const orderSel = $("dialogOrderSelect");
-    orderSel.options[0].textContent = t("dialog.order.itunes_first");
-    orderSel.options[1].textContent = t("dialog.order.musicbrainz_first");
-    $("dialogOrderHint").textContent = t("dialog.order_hint");
 
     $("dialogPlexEnabledLabel").textContent = t("dialog.plex_enabled");
     $("dialogPlexSection").textContent = t("dialog.section.plex");
@@ -753,7 +700,6 @@
     helpExpanded = false;
 
     $("dialogLangSelect").value = modalDraftLang;
-    $("dialogOrderSelect").value = config.yearLookupOrder;
     $("dialogPlexEnabled").checked = Boolean(config.plexEnabled);
     $("dialogPlexFields").classList.toggle("hidden", !config.plexEnabled);
     $("dialogUrlInput").value = config.plexUrl || "";
@@ -848,16 +794,6 @@
 
     $("librarySelect").addEventListener("change", (e) => {
       selectedLibraryId = e.target.value;
-    });
-
-    $("queueSizeSelect").addEventListener("change", (e) => {
-      config.queueSize = Math.max(1, Math.min(10, Number(e.target.value) || 3));
-      saveConfig();
-    });
-
-    $("onlineCheckInput").addEventListener("change", (e) => {
-      config.onlineCheck = Boolean(e.target.checked);
-      saveConfig();
     });
 
     $("clearLogBtn").addEventListener("click", (e) => {
@@ -1104,9 +1040,6 @@
       const oldToken = config.plexToken;
       const oldServerId = config.plexServerId;
 
-      config.yearLookupOrder = $("dialogOrderSelect").value === "musicbrainz_first"
-        ? "musicbrainz_first"
-        : "itunes_first";
       config.plexEnabled = $("dialogPlexEnabled").checked;
       if (!config.plexEnabled) {
         config.sourceMode = "local";

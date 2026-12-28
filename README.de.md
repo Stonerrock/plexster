@@ -73,11 +73,10 @@ plexster/
 │   ├── app.py               # REST-API, Audio-Proxy & statische PWA-Routen
 │   ├── service.py           # Thread-sicherer QuizEngine-Wrapper & PIN-Login
 │   └── static/              # Responsives Dark-Mode-HTML/CSS/JS, Icon & Manifest
-├── docs/                    # Client-Side GitHub-Pages-Web-App (ohne Server/Upload)
+├── docs/                    # Client-Side GitHub-Pages-Web-App (100 % offline/lokal)
 │   ├── index.html           # Startseite (relative Pfade für /plexster/-Unterpfad)
 │   ├── app.js               # Browser-Quiz-Engine, Audio & Einstellungs-Logik
 │   ├── tags.js              # Reiner JS-Tag-Reader (MP3, FLAC, M4A, OGG, WAV)
-│   ├── online-lookup.js     # iTunes (JSONP) & MusicBrainz mit Rate-Limits
 │   ├── plex.js              # Direkter Browser-Plex-PIN-Login & HTTPS-Stream-Client
 │   └── i18n.js              # Zweisprachiger DE/EN-Katalog (localStorage)
 └── ui/                      # PySide6-Desktop-Oberfläche
@@ -252,7 +251,9 @@ Starten mit `docker compose up -d` (oder `docker compose up -d --build` für lok
 
 ### Option C: Öffentliche Client-Side-Web-App (GitHub Pages)
 
-Der Ordner `docs/` enthält eine reine HTML/CSS/JS-Version von Plexster ohne Build-System für **GitHub Pages** (`https://stonerrock.github.io/plexster/`). Jeder Besucher spielt komplett lokal im eigenen Browser mit dem eigenen Musik-Ordner (oder dem eigenen Plex-Account per PIN-Login über HTTPS/`*.plex.direct`) – ohne Server-Traffic und ohne Upload.
+Der Ordner `docs/` enthält eine reine HTML/CSS/JS-Version von Plexster ohne Build-System für **GitHub Pages** (`https://stonerrock.github.io/plexster/`). Sie sendet **keine externen Metadaten-Anfragen** (kein iTunes / MusicBrainz), sondern nutzt ausschließlich lokale Audio-Tags sowie optional den eigenen Plex-Server per PIN-Login über HTTPS/`*.plex.direct` – ohne Server-Traffic und ohne Upload.
+
+> **Offline-Tipp für Originaljahre:** Einmalig das kostenlose **[MusicBrainz Picard](https://picard.musicbrainz.org/)** über die eigene Musiksammlung laufen lassen – Picard schreibt `originaldate` / `TDOR` direkt in die Dateien, und Plexster liest diesen Tag automatisch bevorzugt offline aus.
 
 Einmalig auf GitHub aktivieren: **Settings → Pages → Build and deployment → Deploy from a branch → Branch: `main`, Folder: `/docs` → Save**.
 
@@ -275,6 +276,7 @@ Die fertige Datei liegt unter `dist/Plexster.exe`. Lege bei Bedarf deine `config
 
 ## Hinweise zu externen APIs
 
-- Die optionale Online-Jahresprüfung nutzt die kostenlose **Apple iTunes Search API** und die kostenlose Web-API von **[MusicBrainz](https://musicbrainz.org)**.
+- Die optionale Online-Jahresprüfung in der **Desktop-** und **Proxmox-/Docker-Variante** ist ein **echtes Opt-in** (standardmäßig aus; ohne gesetzten Haken gehen auch bei Samplern keine externen Anfragen raus). Sie nutzt die kostenlose **Apple iTunes Search API** und die kostenlose Web-API von **[MusicBrainz](https://musicbrainz.org)**.
+- Die **GitHub-Pages-Version** (`docs/`) ruft überhaupt keine externen Metadaten-APIs auf, sondern nutzt ausschließlich eingebettete Tags / Plex-Metadaten.
 - Es werden keine abgerufenen API-Daten dauerhaft im Repository gespeichert, und alle Rate-Limits werden strikt eingehalten.
 - Ohne Internetverbindung oder bei fehlenden Treffern werden automatisch die vorhandenen lokalen Metadaten verwendet.

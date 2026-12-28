@@ -284,6 +284,5 @@ STRINGS = {
     "web.folder_empty": "No subfolders found.",
     "web.token_saved_placeholder": "Saved (leave blank to keep)",
     "web.pwa_hint": "Tip: Use 'Add to Home Screen' in your mobile browser to install as an app.",
-    "web.queue_size_label": "Buffer size",
     "web.close_btn": "Close",
 }

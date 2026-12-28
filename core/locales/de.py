@@ -284,6 +284,5 @@ STRINGS = {
     "web.folder_empty": "Keine Unterordner vorhanden.",
     "web.token_saved_placeholder": "Gespeichert (leer lassen zum Beibehalten)",
     "web.pwa_hint": "Tipp: Im Handy-Browser über „Zum Home-Bildschirm“ als App installieren.",
-    "web.queue_size_label": "Puffergröße",
     "web.close_btn": "Schließen",
 }

@@ -444,6 +444,10 @@
             };
           } else {
             track = { ...raw };
+            if (plexConnection) {
+              await Plex.prepareTrack(plexConnection, track);
+              if (abortSignal.aborted) return;
+            }
           }
 
           songQueue.push(track);

@@ -184,6 +184,16 @@
       .map((d) => ({ id: String(d.key), title: String(d.title || "Music") }));
   }
 
+  function extractPlexYear(item) {
+    if (!item || typeof item !== "object") return null;
+    const tags = window.PlexsterTags;
+    for (const key of ["year", "parentYear", "originallyAvailableAt", "parentOriginallyAvailableAt"]) {
+      const parsed = tags.parseYear(item[key]);
+      if (parsed !== null) return parsed;
+    }
+    return null;
+  }
+
   async function scanLibraryTracks(conn, libraryKey) {
     const url =
       `${conn.uri}/library/sections/${encodeURIComponent(libraryKey)}/all?type=10` +
@@ -216,10 +226,14 @@
           : albumArtist || unknown;
       const rawAlbum = String(item.parentTitle || "").trim();
       const album = tags.isPlaceholderAlbum(rawAlbum) ? "" : rawAlbum;
-      const tagYear = tags.parseYear(item.year);
+      const tagYear = extractPlexYear(item);
+      const fileName = String(part.file || "").split(/[\\/]/).pop() || "";
 
       tracks.push({
         id: String(item.ratingKey || part.key),
+        ratingKey: String(item.ratingKey || ""),
+        parentRatingKey: String(item.parentRatingKey || ""),
+        fileName,
         title: String(item.title || "").trim() || unknown,
         artist,
         albumArtist,
@@ -238,6 +252,83 @@
     return tracks;
   }
 
+  async function prepareTrack(conn, track) {
+    if (!track || track.tagYear !== null) return track;
+    const tags = window.PlexsterTags;
+
+    // A) Track metadata endpoint (often contains originallyAvailableAt / parentYear)
+    if (track.ratingKey) {
+      try {
+        const res = await fetchWithTimeout(
+          `${conn.uri}/library/metadata/${encodeURIComponent(track.ratingKey)}?X-Plex-Token=${encodeURIComponent(conn.token)}`,
+          { headers: { Accept: "application/json" } },
+          4500
+        );
+        if (res.ok) {
+          const data = await res.json();
+          const meta = data && data.MediaContainer && Array.isArray(data.MediaContainer.Metadata)
+            ? data.MediaContainer.Metadata[0]
+            : null;
+          if (meta) {
+            const yr = extractPlexYear(meta);
+            if (yr !== null) {
+              track.tagYear = yr;
+              track.yearSource = "tag";
+            }
+            if (!track.album && meta.parentTitle && !tags.isPlaceholderAlbum(meta.parentTitle)) {
+              track.album = String(meta.parentTitle).trim();
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    // B) Parent album metadata endpoint
+    if (track.tagYear === null && track.parentRatingKey) {
+      try {
+        const res = await fetchWithTimeout(
+          `${conn.uri}/library/metadata/${encodeURIComponent(track.parentRatingKey)}?X-Plex-Token=${encodeURIComponent(conn.token)}`,
+          { headers: { Accept: "application/json" } },
+          4500
+        );
+        if (res.ok) {
+          const data = await res.json();
+          const albumMeta = data && data.MediaContainer && Array.isArray(data.MediaContainer.Metadata)
+            ? data.MediaContainer.Metadata[0]
+            : null;
+          if (albumMeta) {
+            const yr = extractPlexYear(albumMeta);
+            if (yr !== null) {
+              track.tagYear = yr;
+              track.yearSource = "tag";
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    // C) Fallback: read embedded audio tag header (e.g. [Unknown Album] tracks where Plex dropped TYER/TDOR)
+    if (track.tagYear === null && track.streamUrl) {
+      try {
+        const res = await fetchWithTimeout(
+          track.streamUrl,
+          { headers: { Range: "bytes=0-131071" } },
+          4500
+        );
+        if (res.ok || res.status === 206) {
+          const buf = await res.arrayBuffer();
+          const parsed = tags.parseBufferTags(buf, track.fileName || "track.mp3");
+          if (parsed && parsed.tagYear !== null) {
+            track.tagYear = parsed.tagYear;
+            track.yearSource = "tag";
+          }
+        }
+      } catch (_) {}
+    }
+
+    return track;
+  }
+
   window.PlexsterPlex = {
     startPinLogin,
     pollPin,
@@ -247,5 +338,6 @@
     connectManual,
     getMusicLibraries,
     scanLibraryTracks,
+    prepareTrack,
   };
 })();

@@ -3,7 +3,8 @@
   "use strict";
 
   const SUPPORTED_EXTENSIONS = [".mp3", ".flac", ".m4a", ".ogg", ".wav"];
-  const HEADER_SLICE_BYTES = 262144;
+  const HEADER_SLICE_BYTES = 524288;
+  const MAX_ID3_SLICE_BYTES = 4 * 1024 * 1024;
   const TAIL_SLICE_BYTES = 131072;
 
   const PLACEHOLDER_ARTISTS = new Set([
@@ -243,7 +244,23 @@
         if (pos + 10 > tagEnd) break;
         frameId = readAscii(view, pos, 4);
         if (!/^[A-Z0-9]{4}$/.test(frameId)) break;
-        frameSize = major === 4 ? readSyncsafe32(view, pos + 4) : view.getUint32(pos + 4, false);
+        if (major === 4) {
+          const syncSize = readSyncsafe32(view, pos + 4);
+          const rawSize = view.getUint32(pos + 4, false);
+          frameSize = syncSize;
+          if (syncSize !== rawSize && rawSize > 0 && pos + 10 + rawSize <= tagEnd) {
+            const syncNext = pos + 10 + syncSize;
+            const syncOk =
+              syncNext === tagEnd ||
+              (syncNext < tagEnd && bytes[syncNext] === 0) ||
+              (syncNext + 4 <= tagEnd && /^[A-Z0-9]{4}$/.test(readAscii(view, syncNext, 4)));
+            if (!syncOk) {
+              frameSize = rawSize;
+            }
+          }
+        } else {
+          frameSize = view.getUint32(pos + 4, false);
+        }
         headerLen = 10;
       }
 
@@ -257,6 +274,32 @@
         const encoding = bytes[dataStart];
         const text = decodeId3Text(bytes.subarray(dataStart + 1, dataEnd), encoding);
         applyField(out, mapped, text);
+      } else if (frameId === "TXXX" && frameSize >= 3) {
+        const encoding = bytes[dataStart];
+        const payload = bytes.subarray(dataStart + 1, dataEnd);
+        let sepIdx = -1;
+        if (encoding === 1 || encoding === 2) {
+          for (let j = 0; j + 1 < payload.length; j += 2) {
+            if (payload[j] === 0 && payload[j + 1] === 0) {
+              sepIdx = j;
+              break;
+            }
+          }
+          if (sepIdx > 0) {
+            const desc = decodeId3Text(payload.subarray(0, sepIdx), encoding).toLowerCase();
+            const val = decodeId3Text(payload.subarray(sepIdx + 2), encoding);
+            if (desc === "originalyear" || desc === "originaldate") applyField(out, "origYear", val);
+            else if (desc === "year" || desc === "date") applyField(out, "year", val);
+          }
+        } else {
+          sepIdx = payload.indexOf(0);
+          if (sepIdx > 0) {
+            const desc = decodeId3Text(payload.subarray(0, sepIdx), encoding).toLowerCase();
+            const val = decodeId3Text(payload.subarray(sepIdx + 1), encoding);
+            if (desc === "originalyear" || desc === "originaldate") applyField(out, "origYear", val);
+            else if (desc === "year" || desc === "date") applyField(out, "year", val);
+          }
+        }
       }
 
       pos = dataEnd;
@@ -465,39 +508,48 @@
     }
   }
 
-  async function readAudioTags(file) {
-    const ext = getExt(file.name);
+  function finalizeParsedTags(out, filename) {
+    if (!out.artist && out.albumArtist) {
+      out.artist = out.albumArtist;
+    }
+
+    const fb = fallbackFromFilename(filename || "");
+    const artist = out.artist || fb.artist || window.PlexsterI18n.t("common.unknown");
+    const title = out.title || fb.title || filename || "";
+    const rawAlbum = out.album || "";
+    const album = isPlaceholderAlbum(rawAlbum) ? "" : rawAlbum;
+    const tagYear = out.origYear !== null ? out.origYear : out.year;
+    const isSampler = isSamplerTrack(out.albumArtist, artist, rawAlbum);
+
+    return { title, artist, album, albumArtist: out.albumArtist, tagYear, isSampler };
+  }
+
+  function parseBufferTags(buffer, filename, tailBuffer = null) {
+    const ext = getExt(filename || ".mp3");
     const out = { title: "", artist: "", albumArtist: "", album: "", origYear: null, year: null };
 
     try {
-      const headBuf = await file.slice(0, Math.min(file.size, HEADER_SLICE_BYTES)).arrayBuffer();
-      if (ext === ".mp3") {
-        parseId3v2(headBuf, 0, out);
-        if (file.size >= 128 && (!out.title || !out.artist || (out.origYear === null && out.year === null))) {
-          const tailBuf = await file.slice(file.size - 128, file.size).arrayBuffer();
-          parseId3v1(tailBuf, out);
+      if (ext === ".mp3" || !ext) {
+        parseId3v2(buffer, 0, out);
+        if (tailBuffer && (!out.title || !out.artist || (out.origYear === null && out.year === null))) {
+          parseId3v1(tailBuffer, out);
         }
       } else if (ext === ".flac") {
-        parseFlac(headBuf, out);
+        parseFlac(buffer, out);
       } else if (ext === ".ogg") {
-        parseOgg(headBuf, out);
+        parseOgg(buffer, out);
       } else if (ext === ".m4a") {
-        parseMp4Buffer(headBuf, out);
-        if ((!out.title || !out.artist) && file.size > HEADER_SLICE_BYTES) {
-          const tailStart = Math.max(0, file.size - TAIL_SLICE_BYTES);
-          const tailBuf = await file.slice(tailStart, file.size).arrayBuffer();
-          parseMp4Buffer(tailBuf, out);
+        parseMp4Buffer(buffer, out);
+        if (tailBuffer && (!out.title || !out.artist)) {
+          parseMp4Buffer(tailBuffer, out);
         }
       } else if (ext === ".wav") {
-        parseWav(headBuf, out);
-        if ((!out.title || !out.artist) && file.size > HEADER_SLICE_BYTES) {
-          const tailStart = Math.max(0, file.size - TAIL_SLICE_BYTES);
-          const tailBuf = await file.slice(tailStart, file.size).arrayBuffer();
-          // Find embedded "id3 " chunk in tail if present
-          const bytes = new Uint8Array(tailBuf);
+        parseWav(buffer, out);
+        if (tailBuffer && (!out.title || !out.artist)) {
+          const bytes = new Uint8Array(tailBuffer);
           for (let i = 0; i <= bytes.length - 10; i++) {
             if (bytes[i] === 0x49 && bytes[i + 1] === 0x44 && bytes[i + 2] === 0x33) {
-              parseId3v2(tailBuf, i, out);
+              parseId3v2(tailBuffer, i, out);
               break;
             }
           }
@@ -507,19 +559,42 @@
       // Malformed tags fall back gracefully to filename
     }
 
-    if (!out.artist && out.albumArtist) {
-      out.artist = out.albumArtist;
+    return finalizeParsedTags(out, filename || "");
+  }
+
+  async function readAudioTags(file) {
+    const ext = getExt(file.name);
+    let headBuf = null;
+    let tailBuf = null;
+
+    try {
+      headBuf = await file.slice(0, Math.min(file.size, HEADER_SLICE_BYTES)).arrayBuffer();
+      if (ext === ".mp3") {
+        // Re-slice larger header if ID3v2 tag (e.g. embedded cover art) exceeds initial slice
+        if (headBuf.byteLength >= 10) {
+          const view = new DataView(headBuf);
+          if (readAscii(view, 0, 3) === "ID3") {
+            const declaredEnd = 10 + readSyncsafe32(view, 6);
+            if (declaredEnd > headBuf.byteLength && declaredEnd <= MAX_ID3_SLICE_BYTES && file.size > headBuf.byteLength) {
+              headBuf = await file.slice(0, Math.min(file.size, declaredEnd)).arrayBuffer();
+            }
+          }
+        }
+        if (file.size >= 128) {
+          tailBuf = await file.slice(file.size - 128, file.size).arrayBuffer();
+        }
+      } else if ((ext === ".m4a" || ext === ".wav") && file.size > HEADER_SLICE_BYTES) {
+        const tailStart = Math.max(0, file.size - TAIL_SLICE_BYTES);
+        tailBuf = await file.slice(tailStart, file.size).arrayBuffer();
+      }
+    } catch (_) {
+      // Fallback handled below
     }
 
-    const fb = fallbackFromFilename(file.name);
-    const artist = out.artist || fb.artist || window.PlexsterI18n.t("common.unknown");
-    const title = out.title || fb.title || file.name;
-    const rawAlbum = out.album || "";
-    const album = isPlaceholderAlbum(rawAlbum) ? "" : rawAlbum;
-    const tagYear = out.origYear !== null ? out.origYear : out.year;
-    const isSampler = isSamplerTrack(out.albumArtist, artist, rawAlbum);
-
-    return { title, artist, album, albumArtist: out.albumArtist, tagYear, isSampler };
+    if (!headBuf) {
+      return finalizeParsedTags({ title: "", artist: "", albumArtist: "", album: "", origYear: null, year: null }, file.name);
+    }
+    return parseBufferTags(headBuf, file.name, tailBuf);
   }
 
   window.PlexsterTags = {
@@ -532,6 +607,7 @@
     isSamplerTrack,
     parseYear,
     fallbackFromFilename,
+    parseBufferTags,
     readAudioTags,
   };
 })();

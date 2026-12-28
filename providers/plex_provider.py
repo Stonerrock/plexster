@@ -1,7 +1,88 @@
+import io
+import re
+from datetime import datetime
 from typing import Callable, List, Optional, Tuple
 
+import requests
+from mutagen import File as MutagenFile
+from mutagen.id3 import ID3
 from plexapi.myplex import MyPlexAccount, MyPlexPinLogin
 from plexapi.server import PlexServer
+
+_YEAR_RE = re.compile(r"\b(19\d{2}|20\d{2})\b")
+
+
+def _extract_year_value(value) -> Optional[int]:
+    if value is None:
+        return None
+    if isinstance(value, (list, tuple)):
+        if not value:
+            return None
+        value = value[0]
+    if hasattr(value, "text"):
+        texts = getattr(value, "text", None)
+        if isinstance(texts, (list, tuple)) and texts:
+            value = texts[0]
+    match = _YEAR_RE.search(str(value))
+    if not match:
+        return None
+    year = int(match.group(1))
+    if 1900 <= year <= datetime.now().year:
+        return year
+    return None
+
+
+def _parse_plex_year(data: dict) -> Optional[int]:
+    """Liest das Jahr aus year, parentYear oder *OriginallyAvailableAt."""
+    for key in ("year", "parentYear", "originallyAvailableAt", "parentOriginallyAvailableAt"):
+        parsed = _extract_year_value(data.get(key))
+        if parsed is not None:
+            return parsed
+    return None
+
+
+def _read_year_from_stream_header(stream_url: str, filename: str = "track.mp3") -> Optional[int]:
+    """Liest das Jahr aus dem Header einer Plex-Audiodatei (z. B. [Unknown Album])."""
+    year_keys = (
+        "TDOR",
+        "TORY",
+        "TDRC",
+        "TYER",
+        "originaldate",
+        "originalyear",
+        "date",
+        "year",
+        "\xa9day",
+    )
+    try:
+        resp = requests.get(
+            stream_url,
+            headers={"Range": "bytes=0-131071"},
+            timeout=4,
+        )
+        if resp.status_code not in (200, 206) or not resp.content:
+            return None
+        tags = None
+        if resp.content.startswith(b"ID3"):
+            try:
+                tags = ID3(io.BytesIO(resp.content))
+            except Exception:
+                tags = None
+        if tags is None:
+            bio = io.BytesIO(resp.content)
+            bio.name = filename or "track.mp3"
+            audio = MutagenFile(bio)
+            if audio is not None:
+                tags = audio.tags
+        if not tags:
+            return None
+        for key in year_keys:
+            parsed = _extract_year_value(tags.get(key))
+            if parsed is not None:
+                return parsed
+    except Exception:
+        return None
+    return None
 
 from core.i18n import t
 from core.models import (
@@ -212,11 +293,7 @@ class PlexProvider(MusicProvider):
         for t in raw_tracks:
             # Direkt aus __dict__ lesen, um PlexAPI-Lazy-Reloads (_reload() pro Track) zu vermeiden
             data = object.__getattribute__(t, "__dict__")
-            year = data.get("year")
-            try:
-                parsed_year = int(year) if year else None
-            except (TypeError, ValueError):
-                parsed_year = None
+            parsed_year = _parse_plex_year(data)
 
             artist, album_artist, album, sampler = self._extract_track_metadata(data)
 
@@ -251,23 +328,34 @@ class PlexProvider(MusicProvider):
         track.is_sampler = sampler
         track.title = (data.get("title") or "").strip() or track.title or "Unbekannt"
 
-        year = data.get("year")
-        if not year:
+        parsed_year = _parse_plex_year(data)
+        if parsed_year is None:
             try:
-                year = raw.album().year
+                album_obj = raw.album()
+                album_data = object.__getattribute__(album_obj, "__dict__")
+                parsed_year = _parse_plex_year(album_data)
             except Exception:
-                year = None
-        try:
-            track.tag_year = int(year) if year else None
-        except (TypeError, ValueError):
-            track.tag_year = None
-
-        track.year_source = "tag" if track.tag_year is not None else "unknown"
+                parsed_year = None
 
         try:
             track.stream_url = raw.getStreamURL()
         except Exception:
             track.stream_url = None
+
+        if parsed_year is None and track.stream_url:
+            ext_hint = "track.mp3"
+            try:
+                media_list = data.get("media") or []
+                if media_list and getattr(media_list[0], "parts", None):
+                    part_file = getattr(media_list[0].parts[0], "file", "") or ""
+                    if "." in part_file:
+                        ext_hint = "track." + part_file.rsplit(".", 1)[-1].lower()
+            except Exception:
+                pass
+            parsed_year = _read_year_from_stream_header(track.stream_url, filename=ext_hint)
+
+        track.tag_year = parsed_year
+        track.year_source = "tag" if track.tag_year is not None else "unknown"
 
         return track
 

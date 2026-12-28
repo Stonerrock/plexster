@@ -191,40 +191,50 @@
           <div id="dialogPlexFields">
             <h3 id="dialogPlexSection" class="section-title modal-subtitle-gap"></h3>
 
-            <div class="row-gap">
-              <button id="pinLoginBtn" type="button" class="btn btn-primary btn-sm"></button>
-              <button id="pinCancelBtn" type="button" class="btn btn-secondary btn-sm hidden"></button>
-              <button id="signOutBtn" type="button" class="btn btn-ghost btn-sm hidden"></button>
+            <div class="source-switcher modal-subtitle-gap" role="tablist">
+              <button id="plexTabAccountBtn" type="button" class="source-tab" role="tab"></button>
+              <button id="plexTabManualBtn" type="button" class="source-tab" role="tab"></button>
             </div>
 
-            <div id="pinBox" class="info-box hidden">
-              <p id="pinMessage" class="hint-text"></p>
-              <div id="pinCodeValue" class="pin-code hidden"></div>
-              <div id="pinActions" class="row-gap hidden">
-                <a id="pinOpenLink" href="https://plex.tv/link" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-xs"></a>
-                <button id="pinCopyBtn" type="button" class="btn btn-secondary btn-xs"></button>
+            <!-- Tab 1: Plex Account (PIN) -->
+            <div id="plexAccountPanel" class="source-panel modal-subtitle-gap">
+              <div class="row-gap">
+                <button id="pinLoginBtn" type="button" class="btn btn-primary btn-sm"></button>
+                <button id="pinCancelBtn" type="button" class="btn btn-secondary btn-sm hidden"></button>
+                <button id="signOutBtn" type="button" class="btn btn-ghost btn-sm hidden"></button>
+              </div>
+
+              <div id="pinBox" class="info-box hidden">
+                <p id="pinMessage" class="hint-text"></p>
+                <div id="pinCodeValue" class="pin-code hidden"></div>
+                <div id="pinActions" class="row-gap hidden">
+                  <a id="pinOpenLink" href="https://plex.tv/link" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-xs"></a>
+                  <button id="pinCopyBtn" type="button" class="btn btn-secondary btn-xs"></button>
+                </div>
+              </div>
+
+              <div class="field-group">
+                <div class="label-row">
+                  <label id="dialogServerLabel" for="dialogServerSelect" class="field-label"></label>
+                  <button id="loadServersBtn" type="button" class="btn btn-ghost btn-xs"></button>
+                </div>
+                <select id="dialogServerSelect" class="select-input"></select>
+                <p id="serversStatusText" class="hint-text"></p>
               </div>
             </div>
 
-            <div class="field-group modal-subtitle-gap">
-              <div class="label-row">
-                <label id="dialogServerLabel" for="dialogServerSelect" class="field-label"></label>
-                <button id="loadServersBtn" type="button" class="btn btn-ghost btn-xs"></button>
+            <!-- Tab 2: Manual (URL + Token) -->
+            <div id="plexManualPanel" class="source-panel modal-subtitle-gap hidden">
+              <div class="field-group">
+                <label id="dialogUrlLabel" for="dialogUrlInput" class="field-label"></label>
+                <input id="dialogUrlInput" type="text" class="text-input" />
               </div>
-              <select id="dialogServerSelect" class="select-input"></select>
-              <p id="serversStatusText" class="hint-text"></p>
-            </div>
-
-            <p id="dialogManualHeader" class="mini-header"></p>
-            <div class="field-group">
-              <label id="dialogUrlLabel" for="dialogUrlInput" class="field-label"></label>
-              <input id="dialogUrlInput" type="text" class="text-input" />
-            </div>
-            <div class="field-group">
-              <label id="dialogTokenLabel" for="dialogTokenInput" class="field-label"></label>
-              <div class="input-action-row">
-                <input id="dialogTokenInput" type="password" class="text-input" autocomplete="off" />
-                <button id="toggleTokenBtn" type="button" class="btn btn-secondary btn-sm"></button>
+              <div class="field-group">
+                <label id="dialogTokenLabel" for="dialogTokenInput" class="field-label"></label>
+                <div class="input-action-row">
+                  <input id="dialogTokenInput" type="password" class="text-input" autocomplete="off" />
+                  <button id="toggleTokenBtn" type="button" class="btn btn-secondary btn-sm"></button>
+                </div>
               </div>
             </div>
 

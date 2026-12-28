@@ -82,6 +82,8 @@ STRINGS = {
 
     "dialog.plex_enabled": "Plex Media Server aktivieren",
     "dialog.section.plex": "PLEX-VERBINDUNG",
+    "dialog.plex_mode.account": "Plex-Account (PIN)",
+    "dialog.plex_mode.manual": "Manuell (URL + Token)",
     "dialog.pin_login_btn": "Mit Plex-Account anmelden (PIN)",
     "dialog.pin_cancel_btn": "Abbrechen",
     "dialog.pin.requesting": "Fordere 4-stelligen PIN bei plex.tv an …",
@@ -97,7 +99,7 @@ STRINGS = {
     "dialog.pin.error_status": "PIN-Login fehlgeschlagen",
 
     "dialog.server_label": "Plex-Server",
-    "dialog.server_manual": "Manuelle Server-URL verwenden",
+    "dialog.server_placeholder": "Erst per PIN anmelden oder Server laden …",
     "dialog.load_servers_btn": "Server laden",
     "dialog.servers_loading": "Lade Account-Server …",
     "dialog.servers_found": "{count} Server gefunden",
@@ -105,7 +107,6 @@ STRINGS = {
     "dialog.servers_error_status": "Server-Abruf fehlgeschlagen",
     "dialog.servers_error_msg": "Server konnten nicht geladen werden: {error}",
 
-    "dialog.manual_header": "MANUELLE EINGABE (ALTERNATIVE)",
     "dialog.url_label": "Server-URL",
     "dialog.url_placeholder": "http://192.168.x.x:32400",
     "dialog.token_label": "Plex-Token",

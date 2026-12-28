@@ -5,6 +5,7 @@ from PySide6.QtCore import Qt, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QApplication,
+    QButtonGroup,
     QDialog,
     QFormLayout,
     QFrame,
@@ -13,6 +14,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QPushButton,
     QScrollArea,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -146,7 +148,40 @@ class PlexSettingsDialog(QDialog):
         self.card_title.setObjectName("sectionTitle")
         creds_layout.addWidget(self.card_title)
 
-        # PIN-Login-Zeile
+        # Umschalter: Plex-Account (PIN) vs. Manuell (URL + Token)
+        self.plex_mode_switcher = QFrame()
+        self.plex_mode_switcher.setObjectName("segmentedContainer")
+        mode_layout = QHBoxLayout(self.plex_mode_switcher)
+        mode_layout.setContentsMargins(3, 3, 3, 3)
+        mode_layout.setSpacing(3)
+
+        self.account_tab_btn = QPushButton()
+        self.account_tab_btn.setObjectName("segmentTab")
+        self.account_tab_btn.setCheckable(True)
+        self.account_tab_btn.setCursor(Qt.PointingHandCursor)
+
+        self.manual_tab_btn = QPushButton()
+        self.manual_tab_btn.setObjectName("segmentTab")
+        self.manual_tab_btn.setCheckable(True)
+        self.manual_tab_btn.setCursor(Qt.PointingHandCursor)
+
+        self.plex_mode_group = QButtonGroup(self)
+        self.plex_mode_group.setExclusive(True)
+        self.plex_mode_group.addButton(self.account_tab_btn, 0)
+        self.plex_mode_group.addButton(self.manual_tab_btn, 1)
+
+        mode_layout.addWidget(self.account_tab_btn)
+        mode_layout.addWidget(self.manual_tab_btn)
+        creds_layout.addWidget(self.plex_mode_switcher)
+
+        self.plex_mode_stack = QStackedWidget()
+
+        # Tab 0: Plex-Account (PIN)
+        account_page = QWidget()
+        account_layout = QVBoxLayout(account_page)
+        account_layout.setContentsMargins(0, 6, 0, 4)
+        account_layout.setSpacing(10)
+
         pin_row = QHBoxLayout()
         pin_row.setSpacing(8)
         self.pin_login_btn = QPushButton()
@@ -163,7 +198,7 @@ class PlexSettingsDialog(QDialog):
         self.pin_cancel_btn.setCursor(Qt.PointingHandCursor)
         self.pin_cancel_btn.clicked.connect(self._cancel_pin_login)
         pin_row.addWidget(self.pin_cancel_btn)
-        creds_layout.addLayout(pin_row)
+        account_layout.addLayout(pin_row)
 
         # PIN-Anzeige-Box
         self.pin_box = QFrame()
@@ -207,7 +242,7 @@ class PlexSettingsDialog(QDialog):
         pin_actions.addWidget(self.copy_pin_btn)
         pin_actions.addStretch(1)
         pin_box_layout.addLayout(pin_actions)
-        creds_layout.addWidget(self.pin_box)
+        account_layout.addWidget(self.pin_box)
 
         # Server-Dropdown
         server_row = QHBoxLayout()
@@ -217,13 +252,12 @@ class PlexSettingsDialog(QDialog):
         self.server_label.setMinimumWidth(96)
 
         self.server_combo = ChevronComboBox()
-        self.server_combo.addItem("", ("", ""))
         if server_id or server_name:
             self.server_combo.addItem(
                 t("server.saved", name=server_name or server_id),
                 (server_id, server_name),
             )
-            self.server_combo.setCurrentIndex(1)
+            self.server_combo.setCurrentIndex(0)
 
         self.load_servers_btn = QPushButton()
         self.load_servers_btn.setObjectName("smallButton")
@@ -234,17 +268,14 @@ class PlexSettingsDialog(QDialog):
         server_row.addWidget(self.server_label)
         server_row.addWidget(self.server_combo, 1)
         server_row.addWidget(self.load_servers_btn)
-        creds_layout.addLayout(server_row)
+        account_layout.addLayout(server_row)
+        account_layout.addStretch(1)
 
-        divider = QFrame()
-        divider.setObjectName("divider")
-        creds_layout.addWidget(divider)
-
-        # Manuelle Eingabe
-        self.manual_label = QLabel()
-        self.manual_label.setObjectName("hintText")
-        self.manual_label.setStyleSheet("font-weight: 700; letter-spacing: 0.5px;")
-        creds_layout.addWidget(self.manual_label)
+        # Tab 1: Manuelle Eingabe (URL + Token)
+        manual_page = QWidget()
+        manual_layout = QVBoxLayout(manual_page)
+        manual_layout.setContentsMargins(0, 6, 0, 4)
+        manual_layout.setSpacing(10)
 
         form = QFormLayout()
         form.setSpacing(10)
@@ -275,7 +306,17 @@ class PlexSettingsDialog(QDialog):
 
         form.addRow(self.url_label, self.url_input)
         form.addRow(self.token_label, token_row)
-        creds_layout.addLayout(form)
+        manual_layout.addLayout(form)
+        manual_layout.addStretch(1)
+
+        self.plex_mode_stack.addWidget(account_page)
+        self.plex_mode_stack.addWidget(manual_page)
+        creds_layout.addWidget(self.plex_mode_stack)
+
+        default_manual = (not (server_id or server_name)) and bool(token)
+        self._set_plex_mode("manual" if default_manual else "account")
+        self.account_tab_btn.clicked.connect(lambda: self._set_plex_mode("account"))
+        self.manual_tab_btn.clicked.connect(lambda: self._set_plex_mode("manual"))
 
         # Verbindung testen
         test_row = QHBoxLayout()
@@ -353,6 +394,12 @@ class PlexSettingsDialog(QDialog):
 
         self._update_fields_enabled(plex_enabled)
 
+    def _set_plex_mode(self, mode: str):
+        is_manual = mode == "manual"
+        self.account_tab_btn.setChecked(not is_manual)
+        self.manual_tab_btn.setChecked(is_manual)
+        self.plex_mode_stack.setCurrentIndex(1 if is_manual else 0)
+
     def _on_language_preview_changed(self):
         lang = self.lang_combo.currentData() or "en"
         set_language(lang)
@@ -371,6 +418,8 @@ class PlexSettingsDialog(QDialog):
 
         self.plex_enabled_checkbox.setText(t("dialog.plex_enabled"))
         self.card_title.setText(t("dialog.section.plex"))
+        self.account_tab_btn.setText(t("dialog.plex_mode.account"))
+        self.manual_tab_btn.setText(t("dialog.plex_mode.manual"))
         self.pin_login_btn.setText(t("dialog.pin_login_btn"))
         self.pin_cancel_btn.setText(t("dialog.pin_cancel_btn"))
         self.open_link_btn.setText(t("dialog.pin.open_link"))
@@ -383,15 +432,13 @@ class PlexSettingsDialog(QDialog):
                 self.pin_status_label.setText(t("dialog.pin.instructions"))
 
         self.server_label.setText(t("dialog.server_label"))
-        if self.server_combo.count() > 0:
-            self.server_combo.setItemText(0, t("dialog.server_manual"))
-        if self._has_saved_server and self.server_combo.count() == 2:
-            self.server_combo.setItemText(1, t("server.saved", name=self._saved_server_label_name))
+        self.server_combo.setPlaceholderText(t("dialog.server_placeholder"))
+        if self._has_saved_server and self.server_combo.count() == 1:
+            self.server_combo.setItemText(0, t("server.saved", name=self._saved_server_label_name))
         self.load_servers_btn.setText(
             t("settings.refresh_btn_loading") if self._loading_servers else t("dialog.load_servers_btn")
         )
 
-        self.manual_label.setText(t("dialog.manual_header"))
         self.url_label.setText(t("dialog.url_label"))
         self.url_input.setPlaceholderText(t("dialog.url_placeholder"))
         self.token_label.setText(t("dialog.token_label"))
@@ -553,17 +600,14 @@ class PlexSettingsDialog(QDialog):
 
         self._has_saved_server = False
         self.server_combo.clear()
-        self.server_combo.addItem(t("dialog.server_manual"), ("", ""))
         selected_idx = 0
-        for idx, srv in enumerate(servers, start=1):
+        for idx, srv in enumerate(servers):
             self.server_combo.addItem(srv.label, (srv.id, srv.name))
             if prev_id and srv.id == prev_id:
                 selected_idx = idx
 
-        if selected_idx == 0 and servers and getattr(self, "_auto_select_first_server", False):
-            selected_idx = 1
-
-        self.server_combo.setCurrentIndex(selected_idx)
+        if servers:
+            self.server_combo.setCurrentIndex(selected_idx)
         self._auto_select_first_server = False
 
         if servers:
@@ -575,13 +619,17 @@ class PlexSettingsDialog(QDialog):
     def _test_connection(self):
         token = self.token_input.text().strip()
         url = self.url_input.text().strip()
-        server_data = self.server_combo.currentData()
+        is_manual = self.manual_tab_btn.isChecked()
+        server_data = self.server_combo.currentData() if not is_manual else None
         server_id, server_name = server_data if isinstance(server_data, (tuple, list)) and len(server_data) == 2 else ("", "")
 
         if not token:
             self._set_test_status("error", t("dialog.test_missing_token"))
             return
-        if not server_id and not url:
+        if is_manual and not url:
+            self._set_test_status("error", t("dialog.test_missing_target"))
+            return
+        if not is_manual and not server_id:
             self._set_test_status("error", t("dialog.test_missing_target"))
             return
 
@@ -618,7 +666,8 @@ class PlexSettingsDialog(QDialog):
         self._set_test_status(state, message)
 
     def get_values(self) -> Tuple[bool, str, str, str, str, str]:
-        server_data = self.server_combo.currentData()
+        is_manual = self.manual_tab_btn.isChecked()
+        server_data = self.server_combo.currentData() if not is_manual else None
         server_id, server_name = server_data if isinstance(server_data, (tuple, list)) and len(server_data) == 2 else ("", "")
         language = self.lang_combo.currentData() or self._initial_language
         return (

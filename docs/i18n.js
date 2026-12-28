@@ -71,6 +71,8 @@
 
       "dialog.plex_enabled": "Plex Media Server aktivieren",
       "dialog.section.plex": "PLEX-VERBINDUNG",
+      "dialog.plex_mode.account": "Plex-Account (PIN)",
+      "dialog.plex_mode.manual": "Manuell (URL + Token)",
       "dialog.pin_login_btn": "Mit Plex-Account anmelden (PIN)",
       "dialog.pin_cancel_btn": "Abbrechen",
       "dialog.pin.requesting": "Fordere 4-stelligen Code von plex.tv an …",
@@ -85,7 +87,7 @@
       "dialog.pin.error_generic": "PIN-Login fehlgeschlagen: {error}",
 
       "dialog.server_label": "Plex-Server",
-      "dialog.server_manual": "Manuelle Server-URL verwenden",
+      "dialog.server_placeholder": "Erst per PIN anmelden oder Server laden …",
       "dialog.load_servers_btn": "Server laden",
       "dialog.sign_out_btn": "Abmelden / Token löschen",
       "dialog.servers_loading": "Lade Account-Server …",
@@ -93,7 +95,6 @@
       "dialog.servers_none": "Keine Server im Account",
       "dialog.servers_error_msg": "Server konnten nicht geladen werden: {error}",
 
-      "dialog.manual_header": "MANUELLE EINGABE (ALTERNATIVE)",
       "dialog.url_label": "Server-URL (HTTPS empfohlen)",
       "dialog.url_placeholder": "https://xxxx.plex.direct:32400",
       "dialog.token_label": "Plex-Token",
@@ -249,6 +250,8 @@
 
       "dialog.plex_enabled": "Enable Plex Media Server",
       "dialog.section.plex": "PLEX CONNECTION",
+      "dialog.plex_mode.account": "Plex Account (PIN)",
+      "dialog.plex_mode.manual": "Manual (URL + Token)",
       "dialog.pin_login_btn": "Sign in with Plex Account (PIN)",
       "dialog.pin_cancel_btn": "Cancel",
       "dialog.pin.requesting": "Requesting 4-character PIN from plex.tv …",
@@ -263,7 +266,7 @@
       "dialog.pin.error_generic": "PIN login failed: {error}",
 
       "dialog.server_label": "Plex Server",
-      "dialog.server_manual": "Use manual server URL",
+      "dialog.server_placeholder": "Sign in via PIN or load servers first …",
       "dialog.load_servers_btn": "Load servers",
       "dialog.sign_out_btn": "Sign out / Clear token",
       "dialog.servers_loading": "Loading account servers …",
@@ -271,7 +274,6 @@
       "dialog.servers_none": "No servers in account",
       "dialog.servers_error_msg": "Could not load servers: {error}",
 
-      "dialog.manual_header": "MANUAL INPUT (ALTERNATIVE)",
       "dialog.url_label": "Server URL (HTTPS recommended)",
       "dialog.url_placeholder": "https://xxxx.plex.direct:32400",
       "dialog.token_label": "Plex Token",

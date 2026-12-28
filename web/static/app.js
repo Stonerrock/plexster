@@ -10,6 +10,7 @@
   let lastAudioUrl = "";
   let helpExpanded = false;
   let modalDraftLang = "en";
+  let modalPlexMode = "account"; // "account" | "manual"
   let modalServers = [];
   let folderBrowserCurrent = "";
 
@@ -393,6 +394,14 @@
   }
 
   // ==================== SETTINGS MODAL ====================
+  function setModalPlexMode(mode) {
+    modalPlexMode = mode === "manual" ? "manual" : "account";
+    $("plexTabAccountBtn").classList.toggle("active", modalPlexMode === "account");
+    $("plexTabManualBtn").classList.toggle("active", modalPlexMode === "manual");
+    $("plexAccountPanel").classList.toggle("hidden", modalPlexMode !== "account");
+    $("plexManualPanel").classList.toggle("hidden", modalPlexMode !== "manual");
+  }
+
   function renderSettingsModalTexts() {
     $("dialogHeader").textContent = tr("dialog.header");
     $("dialogSubtitle").textContent = tr("dialog.subtitle");
@@ -401,6 +410,8 @@
 
     $("dialogPlexEnabledLabel").textContent = tr("dialog.plex_enabled");
     $("dialogPlexSection").textContent = tr("dialog.section.plex");
+    $("plexTabAccountBtn").textContent = tr("dialog.plex_mode.account");
+    $("plexTabManualBtn").textContent = tr("dialog.plex_mode.manual");
     $("pinLoginBtn").textContent = tr("dialog.pin_login_btn");
     $("pinCancelBtn").textContent = tr("dialog.pin_cancel_btn");
     $("pinOpenLink").textContent = tr("dialog.pin.open_link");
@@ -408,7 +419,6 @@
 
     $("dialogServerLabel").textContent = tr("dialog.server_label");
     $("loadServersBtn").textContent = tr("dialog.load_servers_btn");
-    $("dialogManualHeader").textContent = tr("dialog.manual_header");
     $("dialogUrlLabel").textContent = tr("dialog.url_label");
     $("dialogUrlInput").placeholder = tr("dialog.url_placeholder");
     $("dialogTokenLabel").textContent = tr("dialog.token_label");
@@ -434,10 +444,6 @@
   function populateServerSelect(selectedId = "", selectedName = "") {
     const sel = $("dialogServerSelect");
     sel.innerHTML = "";
-    const manualOpt = document.createElement("option");
-    manualOpt.value = "";
-    manualOpt.textContent = tr("dialog.server_manual");
-    sel.appendChild(manualOpt);
 
     let matched = false;
     for (const s of modalServers) {
@@ -459,6 +465,18 @@
       opt.textContent = tr("server.saved", { name: selectedName || selectedId });
       sel.appendChild(opt);
       sel.value = opt.value;
+      matched = true;
+    }
+
+    if (sel.options.length === 0) {
+      const ph = document.createElement("option");
+      ph.value = "";
+      ph.textContent = tr("dialog.server_placeholder");
+      sel.appendChild(ph);
+      sel.disabled = true;
+    } else {
+      sel.disabled = false;
+      if (!matched) sel.selectedIndex = 0;
     }
   }
 
@@ -468,6 +486,11 @@
     modalDraftLang = state.lang;
     modalServers = [...(state.plex.servers || [])];
     helpExpanded = false;
+
+    const defaultMode = (!cfg.plex_server_id && !cfg.plex_server_name && cfg.url && cfg.has_token)
+      ? "manual"
+      : "account";
+    setModalPlexMode(defaultMode);
 
     $("dialogLangSelect").value = state.lang;
     $("dialogPlexEnabled").checked = Boolean(cfg.plex_enabled);
@@ -749,6 +772,9 @@
       $("dialogPlexFields").classList.toggle("hidden", !e.target.checked);
     });
 
+    $("plexTabAccountBtn").addEventListener("click", () => setModalPlexMode("account"));
+    $("plexTabManualBtn").addEventListener("click", () => setModalPlexMode("manual"));
+
     $("toggleTokenBtn").addEventListener("click", () => {
       const input = $("dialogTokenInput");
       input.type = input.type === "password" ? "text" : "password";
@@ -809,8 +835,9 @@
       $("testConnBtn").textContent = tr("dialog.test_btn_busy");
       $("testConnStatus").textContent = tr("dialog.test_connecting");
       const sel = $("dialogServerSelect");
-      const serverId = sel.value || "";
-      const serverName = sel.selectedOptions[0]?.dataset?.serverName || "";
+      const isManual = modalPlexMode === "manual";
+      const serverId = isManual ? "" : (sel.value || "");
+      const serverName = isManual ? "" : (sel.selectedOptions[0]?.dataset?.serverName || "");
       try {
         const res = await apiJson("/api/plex/test", {
           method: "POST",
@@ -819,7 +846,7 @@
             token: $("dialogTokenInput").value.trim(),
             plex_server_id: serverId,
             plex_server_name: serverName,
-            use_manual: !serverId,
+            use_manual: isManual,
           }),
         });
         $("testConnStatus").textContent = res.message || "";
@@ -834,8 +861,9 @@
     $("dialogSaveBtn").addEventListener("click", async () => {
       stopPinPoll();
       const sel = $("dialogServerSelect");
-      const serverId = sel.value || "";
-      const serverName = serverId ? (sel.selectedOptions[0]?.dataset?.serverName || "") : "";
+      const isManual = modalPlexMode === "manual";
+      const serverId = isManual ? "" : (sel.value || "");
+      const serverName = (!isManual && serverId) ? (sel.selectedOptions[0]?.dataset?.serverName || "") : "";
       const payload = {
         language: $("dialogLangSelect").value,
         plex_enabled: $("dialogPlexEnabled").checked,

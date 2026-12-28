@@ -82,6 +82,8 @@ STRINGS = {
 
     "dialog.plex_enabled": "Enable Plex Media Server",
     "dialog.section.plex": "PLEX CONNECTION",
+    "dialog.plex_mode.account": "Plex Account (PIN)",
+    "dialog.plex_mode.manual": "Manual (URL + Token)",
     "dialog.pin_login_btn": "Sign in with Plex Account (PIN)",
     "dialog.pin_cancel_btn": "Cancel",
     "dialog.pin.requesting": "Requesting 4-character PIN from plex.tv …",
@@ -97,7 +99,7 @@ STRINGS = {
     "dialog.pin.error_status": "PIN login failed",
 
     "dialog.server_label": "Plex Server",
-    "dialog.server_manual": "Use manual server URL",
+    "dialog.server_placeholder": "Sign in via PIN or load servers first …",
     "dialog.load_servers_btn": "Load servers",
     "dialog.servers_loading": "Loading account servers …",
     "dialog.servers_found": "{count} server(s) found",
@@ -105,7 +107,6 @@ STRINGS = {
     "dialog.servers_error_status": "Server lookup failed",
     "dialog.servers_error_msg": "Could not load servers: {error}",
 
-    "dialog.manual_header": "MANUAL INPUT (ALTERNATIVE)",
     "dialog.url_label": "Server URL",
     "dialog.url_placeholder": "http://192.168.x.x:32400",
     "dialog.token_label": "Plex Token",

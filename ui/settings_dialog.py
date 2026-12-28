@@ -43,6 +43,8 @@ class PlexSettingsDialog(QDialog):
         server_id: str = "",
         server_name: str = "",
         language: str = "",
+        is_connected: bool = False,
+        connected_server_name: str = "",
         parent=None,
     ):
         super().__init__(parent)
@@ -56,15 +58,31 @@ class PlexSettingsDialog(QDialog):
         set_language(self._initial_language)
         self._initial_server_id = server_id
         self._initial_server_name = server_name
+        self._initial_is_connected = bool(is_connected)
+        self._initial_connected_server_name = connected_server_name or server_name
         self._pin_login = None
         self._pin_active = False
         self._testing_connection = False
         self._loading_servers = False
         self._has_saved_server = bool(server_id or server_name)
         self._saved_server_label_name = server_name or server_id
+        self._test_state = "idle"
+        self._verified_sig = None
+        self._verified_message = ""
+        self._initializing_ui = True
 
         self._init_ui(plex_enabled, url, token, server_id, server_name)
+        self._initializing_ui = False
+        if self._initial_is_connected and (token or server_id or url):
+            self._verified_sig = self._current_test_signature()
+            self._verified_message = t(
+                "dialog.test_already_connected",
+                name=self._initial_connected_server_name or server_name or t("common.unknown"),
+            )
+            self._test_state = "connected"
+            self._set_test_status("connected", self._verified_message)
         self.retranslate_ui()
+        self._apply_test_button_state()
 
         self.test_finished.connect(self._on_test_finished)
         self.pin_code_ready.connect(self._on_pin_code_ready)
@@ -84,18 +102,10 @@ class PlexSettingsDialog(QDialog):
         outer_layout.setContentsMargins(20, 18, 20, 18)
         outer_layout.setSpacing(12)
 
-        header_row = QHBoxLayout()
-        header_row.setContentsMargins(0, 0, 0, 0)
-        header_row.setSpacing(8)
         self.header_label = QLabel()
         self.header_label.setObjectName("appTitle")
         self.header_label.setStyleSheet("font-size: 20px; letter-spacing: 2px;")
-        self.version_label = QLabel(f"v{APP_VERSION}")
-        self.version_label.setObjectName("versionBadge")
-        header_row.addWidget(self.header_label)
-        header_row.addWidget(self.version_label, alignment=Qt.AlignVCenter)
-        header_row.addStretch(1)
-        outer_layout.addLayout(header_row)
+        outer_layout.addWidget(self.header_label)
 
         self.subtitle_label = QLabel()
         self.subtitle_label.setObjectName("appSubtitle")
@@ -267,6 +277,7 @@ class PlexSettingsDialog(QDialog):
                 (server_id, server_name),
             )
             self.server_combo.setCurrentIndex(0)
+        self.server_combo.currentIndexChanged.connect(self._on_plex_inputs_changed)
 
         self.load_servers_btn = QPushButton()
         self.load_servers_btn.setObjectName("smallButton")
@@ -295,6 +306,7 @@ class PlexSettingsDialog(QDialog):
         self.url_label.setMinimumWidth(96)
         self.url_input = QLineEdit(url)
         self.url_input.setClearButtonEnabled(True)
+        self.url_input.textChanged.connect(self._on_plex_inputs_changed)
 
         self.token_label = QLabel()
         self.token_label.setObjectName("fieldLabel")
@@ -303,6 +315,7 @@ class PlexSettingsDialog(QDialog):
         token_row.setSpacing(8)
         self.token_input = QLineEdit(token)
         self.token_input.setEchoMode(QLineEdit.Password)
+        self.token_input.textChanged.connect(self._on_plex_inputs_changed)
 
         self.toggle_token_btn = QPushButton()
         self.toggle_token_btn.setObjectName("smallButton")
@@ -331,7 +344,8 @@ class PlexSettingsDialog(QDialog):
         test_row = QHBoxLayout()
         test_row.setSpacing(10)
         self.test_btn = QPushButton()
-        self.test_btn.setObjectName("secondaryOutline")
+        self.test_btn.setObjectName("connectStatusBtn")
+        self.test_btn.setProperty("connState", "idle")
         self.test_btn.setCursor(Qt.PointingHandCursor)
         self.test_btn.clicked.connect(self._test_connection)
 
@@ -381,6 +395,9 @@ class PlexSettingsDialog(QDialog):
         # Footer-Buttons
         footer = QHBoxLayout()
         footer.setSpacing(10)
+        self.version_label = QLabel(f"v{APP_VERSION}")
+        self.version_label.setObjectName("appFooterVersion")
+        footer.addWidget(self.version_label, alignment=Qt.AlignVCenter)
         footer.addStretch(1)
 
         self.cancel_btn = QPushButton()
@@ -408,6 +425,49 @@ class PlexSettingsDialog(QDialog):
         self.account_tab_btn.setChecked(not is_manual)
         self.manual_tab_btn.setChecked(is_manual)
         self.plex_mode_stack.setCurrentIndex(1 if is_manual else 0)
+        if not self._initializing_ui:
+            self._on_plex_inputs_changed()
+
+    def _current_test_signature(self) -> Tuple[str, str, str]:
+        token = self.token_input.text().strip()
+        if self.manual_tab_btn.isChecked():
+            return ("manual", self.url_input.text().strip(), token)
+        server_data = self.server_combo.currentData()
+        server_id = (
+            server_data[0]
+            if isinstance(server_data, (tuple, list)) and len(server_data) == 2
+            else ""
+        )
+        return ("account", server_id, token)
+
+    def _apply_test_button_state(self):
+        if self._testing_connection:
+            self.test_btn.setEnabled(False)
+            self.test_btn.setText(t("dialog.test_btn_busy"))
+            set_widget_property(self.test_btn, "connState", "connecting")
+        elif self._test_state == "connected":
+            self.test_btn.setEnabled(False)
+            self.test_btn.setText(t("dialog.test_btn_ok"))
+            set_widget_property(self.test_btn, "connState", "connected")
+        elif self._test_state == "error":
+            self.test_btn.setEnabled(True)
+            self.test_btn.setText(t("dialog.test_btn"))
+            set_widget_property(self.test_btn, "connState", "error")
+        else:
+            self.test_btn.setEnabled(True)
+            self.test_btn.setText(t("dialog.test_btn"))
+            set_widget_property(self.test_btn, "connState", "idle")
+
+    def _on_plex_inputs_changed(self):
+        if self._initializing_ui or self._testing_connection:
+            return
+        if self._verified_sig is not None and self._current_test_signature() == self._verified_sig:
+            self._test_state = "connected"
+            self._set_test_status("connected", self._verified_message)
+        else:
+            self._test_state = "idle"
+            self._set_test_status("idle", t("dialog.test_idle"))
+        self._apply_test_button_state()
 
     def _on_language_preview_changed(self):
         lang = self.lang_combo.currentData() or "en"
@@ -457,7 +517,7 @@ class PlexSettingsDialog(QDialog):
         else:
             self.toggle_token_btn.setText(t("dialog.token_hide"))
 
-        self.test_btn.setText(t("dialog.test_btn_busy") if self._testing_connection else t("dialog.test_btn"))
+        self._apply_test_button_state()
         if self.test_status_label.property("state") == "idle":
             self.test_status_label.setText(t("dialog.test_idle"))
 
@@ -621,11 +681,15 @@ class PlexSettingsDialog(QDialog):
 
         if servers:
             self.pin_box.setVisible(False)
-            self._set_test_status("connected", t("dialog.servers_found", count=len(servers)))
+            self._on_plex_inputs_changed()
+            if self._test_state != "connected":
+                self._set_test_status("connected", t("dialog.servers_found", count=len(servers)))
         else:
             self._set_test_status("error", t("dialog.servers_none"))
 
     def _test_connection(self):
+        if self._test_state == "connected" and self._verified_sig == self._current_test_signature():
+            return
         token = self.token_input.text().strip()
         url = self.url_input.text().strip()
         is_manual = self.manual_tab_btn.isChecked()
@@ -633,19 +697,26 @@ class PlexSettingsDialog(QDialog):
         server_id, server_name = server_data if isinstance(server_data, (tuple, list)) and len(server_data) == 2 else ("", "")
 
         if not token:
+            self._test_state = "error"
             self._set_test_status("error", t("dialog.test_missing_token"))
+            self._apply_test_button_state()
             return
         if is_manual and not url:
+            self._test_state = "error"
             self._set_test_status("error", t("dialog.test_missing_target"))
+            self._apply_test_button_state()
             return
         if not is_manual and not server_id:
+            self._test_state = "error"
             self._set_test_status("error", t("dialog.test_missing_target"))
+            self._apply_test_button_state()
             return
 
+        self._tested_sig = self._current_test_signature()
         self._testing_connection = True
-        self.test_btn.setEnabled(False)
-        self.test_btn.setText(t("dialog.test_btn_busy"))
+        self._test_state = "connecting"
         self._set_test_status("connecting", t("dialog.test_connecting"))
+        self._apply_test_button_state()
 
         def task():
             try:
@@ -670,9 +741,19 @@ class PlexSettingsDialog(QDialog):
     @Slot(str, str)
     def _on_test_finished(self, state: str, message: str):
         self._testing_connection = False
-        self.test_btn.setEnabled(True)
-        self.test_btn.setText(t("dialog.test_btn"))
-        self._set_test_status(state, message)
+        if state == "connected":
+            self._verified_sig = getattr(self, "_tested_sig", self._current_test_signature())
+            self._verified_message = message
+            if self._current_test_signature() == self._verified_sig:
+                self._test_state = "connected"
+                self._set_test_status("connected", message)
+            else:
+                self._on_plex_inputs_changed()
+                return
+        else:
+            self._test_state = "error"
+            self._set_test_status("error", message)
+        self._apply_test_button_state()
 
     def get_values(self) -> Tuple[bool, str, str, str, str, str]:
         is_manual = self.manual_tab_btn.isChecked()

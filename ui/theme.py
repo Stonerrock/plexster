@@ -72,15 +72,10 @@ QLabel#appSubtitle {
     font-weight: 500;
 }
 
-QLabel#versionBadge {
-    background-color: #1F242E;
-    border: 1px solid #2D3340;
-    border-radius: 6px;
-    padding: 2px 7px;
-    color: #9CA3AF;
+QLabel#appFooterVersion {
+    color: #6B7280;
     font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.4px;
+    font-weight: 600;
 }
 
 QLabel#sectionTitle {
@@ -204,6 +199,12 @@ QPushButton#connectStatusBtn[connState="connecting"] {
 }
 
 QPushButton#connectStatusBtn[connState="connected"] {
+    background-color: #15803D;
+    border: 1px solid #22C55E;
+    color: #FFFFFF;
+}
+
+QPushButton#connectStatusBtn[connState="connected"]:disabled {
     background-color: #15803D;
     border: 1px solid #22C55E;
     color: #FFFFFF;

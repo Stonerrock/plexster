@@ -116,7 +116,10 @@ STRINGS = {
 
     "dialog.test_btn": "Verbindung testen",
     "dialog.test_btn_busy": "Teste …",
+    "dialog.test_btn_ok": "Verbunden ✓",
+    "dialog.test_already_connected": "Verbunden: {name}",
     "dialog.test_idle": "Noch nicht getestet",
+    "footer.github_star": "⭐ Auf GitHub liken (Star)",
     "dialog.test_connecting": "Verbinde …",
     "dialog.test_ok": "OK: {name}{suffix}",
     "dialog.test_ok_account": " (Account)",

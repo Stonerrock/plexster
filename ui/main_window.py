@@ -4,8 +4,18 @@ import threading
 from datetime import datetime
 from typing import List, Optional
 
-from PySide6.QtCore import QTimer, Signal, Slot
-from PySide6.QtWidgets import QApplication, QMainWindow, QStackedWidget
+from PySide6.QtCore import Qt, QTimer, QUrl, Signal, Slot
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtWidgets import (
+    QApplication,
+    QHBoxLayout,
+    QLabel,
+    QMainWindow,
+    QPushButton,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
 from core.config import AppConfig, load_config, save_config
 from core.i18n import set_language, t
@@ -60,7 +70,34 @@ class PlexsterApp(QMainWindow):
         self.game_page = GamePage(queue_size=self.cfg.queue_size)
         self.stack.addWidget(self.settings_page)
         self.stack.addWidget(self.game_page)
-        self.setCentralWidget(self.stack)
+
+        central = QWidget()
+        central.setObjectName("root")
+        central_layout = QVBoxLayout(central)
+        central_layout.setContentsMargins(0, 0, 0, 0)
+        central_layout.setSpacing(0)
+        central_layout.addWidget(self.stack, 1)
+
+        footer_row = QHBoxLayout()
+        footer_row.setContentsMargins(24, 0, 24, 10)
+        footer_row.setSpacing(8)
+        self.version_label = QLabel(f"Plexster v{APP_VERSION}")
+        self.version_label.setObjectName("appFooterVersion")
+        self.github_star_btn = QPushButton()
+        self.github_star_btn.setObjectName("ghostButton")
+        self.github_star_btn.setCursor(Qt.PointingHandCursor)
+        self.github_star_btn.setStyleSheet(
+            "QPushButton { color: #6B7280; font-size: 11px; font-weight: 600; padding: 2px 6px; }"
+            "QPushButton:hover { color: #E5A00D; }"
+        )
+        self.github_star_btn.clicked.connect(
+            lambda: QDesktopServices.openUrl(QUrl("https://github.com/Stonerrock/plexster"))
+        )
+        footer_row.addWidget(self.version_label, alignment=Qt.AlignVCenter)
+        footer_row.addStretch(1)
+        footer_row.addWidget(self.github_star_btn, alignment=Qt.AlignVCenter)
+        central_layout.addLayout(footer_row)
+        self.setCentralWidget(central)
 
         self.setWindowIcon(create_app_icon())
         self.resize(620, 740)
@@ -133,6 +170,8 @@ class PlexsterApp(QMainWindow):
         self.setWindowTitle(t("app.window_title"))
         self.settings_page.retranslate_ui()
         self.game_page.retranslate_ui()
+        self.version_label.setText(f"Plexster v{APP_VERSION}")
+        self.github_star_btn.setText(t("footer.github_star"))
 
         # Gerätenamen (z. B. 'Dieser PC (Lokal)' <-> 'This PC (Local)') neu rendern
         self._populate_client_list(self._remote_devices)
@@ -288,6 +327,12 @@ class PlexsterApp(QMainWindow):
             server_id=self.cfg.plex_server_id,
             server_name=self.cfg.plex_server_name,
             language=self.cfg.language,
+            is_connected=self._plex_connected,
+            connected_server_name=(
+                self.plex_provider.plex.friendlyName
+                if self._plex_connected and self.plex_provider.plex
+                else ""
+            ),
             parent=self,
         )
         if dialog.exec() != PlexSettingsDialog.Accepted:

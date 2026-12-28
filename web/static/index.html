@@ -8,7 +8,7 @@
   <link rel="icon" type="image/svg+xml" href="/icon.svg" />
   <link rel="apple-touch-icon" href="/icon.svg" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="stylesheet" href="/static/style.css?v=1.3.1" />
+  <link rel="stylesheet" href="/static/style.css?v=1.3.1b" />
 </head>
 <body>
   <div class="app-shell">
@@ -16,10 +16,7 @@
     <section id="startView" class="view">
       <header class="app-header">
         <div class="brand-block">
-          <div class="brand-title-row">
-            <h1 class="brand-title">PLEXSTER</h1>
-            <span id="appVersionBadge" class="version-badge"></span>
-          </div>
+          <h1 class="brand-title">PLEXSTER</h1>
           <p id="appSubtitle" class="brand-subtitle"></p>
         </div>
         <div class="header-actions">
@@ -176,6 +173,17 @@
         <div id="gameLogContainer" class="log-box"></div>
       </details>
     </section>
+
+    <footer class="app-footer">
+      <span id="appVersionFooter" class="footer-version"></span>
+      <a
+        id="githubStarLink"
+        class="github-star-btn"
+        href="https://github.com/Stonerrock/plexster"
+        target="_blank"
+        rel="noopener noreferrer"
+      ></a>
+    </footer>
   </div>
 
   <!-- ==================== SETTINGS MODAL ==================== -->
@@ -183,10 +191,7 @@
     <div class="modal-card">
       <div class="modal-header">
         <div>
-          <div class="modal-title-row">
-            <h2 id="dialogHeader" class="modal-title"></h2>
-            <span id="dialogVersionBadge" class="version-badge"></span>
-          </div>
+          <h2 id="dialogHeader" class="modal-title"></h2>
           <p id="dialogSubtitle" class="hint-text"></p>
         </div>
       </div>
@@ -276,6 +281,7 @@
       </div>
 
       <div class="modal-footer">
+        <span id="dialogVersionBadge" class="footer-version"></span>
         <button id="dialogCancelBtn" type="button" class="btn btn-secondary"></button>
         <button id="dialogSaveBtn" type="button" class="btn btn-primary"></button>
       </div>
@@ -300,6 +306,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=1.3.1"></script>
+  <script src="/static/app.js?v=1.3.1b"></script>
 </body>
 </html>

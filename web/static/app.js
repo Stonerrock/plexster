@@ -13,6 +13,10 @@
   let modalPlexMode = "account"; // "account" | "manual"
   let modalServers = [];
   let folderBrowserCurrent = "";
+  let modalTestState = "idle"; // "idle" | "testing" | "ok" | "error"
+  let modalTestMessage = "";
+  let modalVerifiedSig = null;
+  let modalVerifiedMessage = "";
 
   function tr(key, vars = {}) {
     let text = strings[key] !== undefined ? String(strings[key]) : key;
@@ -85,8 +89,10 @@
   function renderStaticTexts() {
     const cfg = state.config;
     document.title = tr("app.window_title");
-    const appVer = $("appVersionBadge");
-    if (appVer) appVer.textContent = state.version ? `v${state.version}` : "";
+    const verFooter = $("appVersionFooter");
+    if (verFooter) verFooter.textContent = state.version ? `Plexster v${state.version}` : "";
+    const starLink = $("githubStarLink");
+    if (starLink) starLink.textContent = tr("footer.github_star");
     $("appSubtitle").textContent = cfg.plex_enabled ? tr("app.subtitle") : tr("app.subtitle_local");
     $("openSettingsBtn").textContent = tr("settings.open_btn");
     $("sectionSourceTitle").textContent = tr("settings.section.source");
@@ -396,6 +402,57 @@
   }
 
   // ==================== SETTINGS MODAL ====================
+  function getPlexTestSignature() {
+    const token = $("dialogTokenInput").value.trim();
+    if (modalPlexMode === "account") {
+      return `account|${$("dialogServerSelect").value || ""}|${token}`;
+    }
+    return `manual|${$("dialogUrlInput").value.trim()}|${token}`;
+  }
+
+  function renderTestConnUi() {
+    const btn = $("testConnBtn");
+    const status = $("testConnStatus");
+    if (!btn || !status) return;
+    btn.className = "btn btn-sm";
+    status.className = "hint-text";
+    if (modalTestState === "testing") {
+      btn.classList.add("btn-secondary");
+      btn.disabled = true;
+      btn.textContent = tr("dialog.test_btn_busy");
+      status.textContent = modalTestMessage || tr("dialog.test_connecting");
+    } else if (modalTestState === "ok") {
+      btn.classList.add("btn-status-ok");
+      btn.disabled = true;
+      btn.textContent = tr("dialog.test_btn_ok");
+      status.className = "status-text-ok";
+      status.textContent = modalTestMessage;
+    } else if (modalTestState === "error") {
+      btn.classList.add("btn-status-err");
+      btn.disabled = false;
+      btn.textContent = tr("dialog.test_btn");
+      status.className = "status-text-err";
+      status.textContent = modalTestMessage;
+    } else {
+      btn.classList.add("btn-secondary");
+      btn.disabled = false;
+      btn.textContent = tr("dialog.test_btn");
+      status.textContent = tr("dialog.test_idle");
+    }
+  }
+
+  function syncModalTestStateWithInputs() {
+    if (modalTestState === "testing") return;
+    if (modalVerifiedSig !== null && getPlexTestSignature() === modalVerifiedSig) {
+      modalTestState = "ok";
+      modalTestMessage = modalVerifiedMessage;
+    } else {
+      modalTestState = "idle";
+      modalTestMessage = "";
+    }
+    renderTestConnUi();
+  }
+
   function setModalPlexMode(mode) {
     modalPlexMode = mode === "manual" ? "manual" : "account";
     $("plexTabAccountBtn")?.classList.toggle("active", modalPlexMode === "account");
@@ -435,7 +492,7 @@
       ? tr("dialog.token_show")
       : tr("dialog.token_hide");
 
-    $("testConnBtn").textContent = tr("dialog.test_btn");
+    renderTestConnUi();
     const prefix = helpExpanded ? "▾" : "▸";
     $("helpToggleBtn").textContent = tr("dialog.help_toggle", { prefix });
     // Static trusted HTML from our own core/locales catalogs.
@@ -511,6 +568,17 @@
     $("pinLoginBtn").disabled = false;
 
     populateServerSelect(cfg.plex_server_id, cfg.plex_server_name);
+    if (state.plex.state === "connected" && state.plex.server_name) {
+      modalVerifiedSig = getPlexTestSignature();
+      modalVerifiedMessage = tr("dialog.test_already_connected", { name: state.plex.server_name });
+      modalTestState = "ok";
+      modalTestMessage = modalVerifiedMessage;
+    } else {
+      modalVerifiedSig = null;
+      modalVerifiedMessage = "";
+      modalTestState = "idle";
+      modalTestMessage = "";
+    }
     renderSettingsModalTexts();
     $("settingsModal").classList.remove("hidden");
   }
@@ -557,6 +625,7 @@
           modalServers = res.servers;
           populateServerSelect(res.servers[0].id, res.servers[0].name);
         }
+        syncModalTestStateWithInputs();
         await fetchState(false);
         $("dialogTokenInput").placeholder = tr("web.token_saved_placeholder");
       } else if (res.status === "error") {
@@ -778,8 +847,17 @@
       $("dialogPlexFields").classList.toggle("hidden", !e.target.checked);
     });
 
-    $("plexTabAccountBtn")?.addEventListener("click", () => setModalPlexMode("account"));
-    $("plexTabManualBtn")?.addEventListener("click", () => setModalPlexMode("manual"));
+    $("plexTabAccountBtn")?.addEventListener("click", () => {
+      setModalPlexMode("account");
+      syncModalTestStateWithInputs();
+    });
+    $("plexTabManualBtn")?.addEventListener("click", () => {
+      setModalPlexMode("manual");
+      syncModalTestStateWithInputs();
+    });
+    $("dialogServerSelect").addEventListener("change", syncModalTestStateWithInputs);
+    $("dialogUrlInput").addEventListener("input", syncModalTestStateWithInputs);
+    $("dialogTokenInput").addEventListener("input", syncModalTestStateWithInputs);
 
     $("toggleTokenBtn").addEventListener("click", () => {
       const input = $("dialogTokenInput");
@@ -837,9 +915,11 @@
     });
 
     $("testConnBtn").addEventListener("click", async () => {
-      $("testConnBtn").disabled = true;
-      $("testConnBtn").textContent = tr("dialog.test_btn_busy");
-      $("testConnStatus").textContent = tr("dialog.test_connecting");
+      if (modalTestState === "ok") return;
+      const testedSig = getPlexTestSignature();
+      modalTestState = "testing";
+      modalTestMessage = tr("dialog.test_connecting");
+      renderTestConnUi();
       const sel = $("dialogServerSelect");
       const isManual = modalPlexMode === "manual";
       const serverId = isManual ? "" : (sel.value || "");
@@ -855,10 +935,26 @@
             use_manual: isManual,
           }),
         });
-        $("testConnStatus").textContent = res.message || "";
-      } finally {
-        $("testConnBtn").disabled = false;
-        $("testConnBtn").textContent = tr("dialog.test_btn");
+        if (res.ok) {
+          modalVerifiedSig = testedSig;
+          modalVerifiedMessage = res.message || "";
+          if (getPlexTestSignature() === testedSig) {
+            modalTestState = "ok";
+            modalTestMessage = modalVerifiedMessage;
+            renderTestConnUi();
+          } else {
+            modalTestState = "idle";
+            syncModalTestStateWithInputs();
+          }
+        } else {
+          modalTestState = "error";
+          modalTestMessage = res.message || "";
+          renderTestConnUi();
+        }
+      } catch (err) {
+        modalTestState = "error";
+        modalTestMessage = err.message || String(err);
+        renderTestConnUi();
       }
     });
 

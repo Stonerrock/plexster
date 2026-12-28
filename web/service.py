@@ -10,6 +10,7 @@ from core.config import AppConfig, clamp_queue_size, load_config, save_config
 from core.i18n import SUPPORTED_LANGUAGES, _CATALOGS, get_language, set_language, t
 from core.models import MusicLibrary, PlayerDevice, PlexServerInfo, TrackInfo
 from core.quiz_engine import QuizCallbacks, QuizEngine
+from core.version import APP_VERSION
 from providers.local_provider import SUPPORTED_EXTENSIONS, LocalFolderProvider
 from providers.plex_provider import PlexProvider
 
@@ -202,6 +203,7 @@ class PlexsterWebService:
                 audio_url = f"/api/audio/{self._current_track_token}"
 
             return {
+                "version": APP_VERSION,
                 "lang": lang,
                 "strings": catalog,
                 "config": {

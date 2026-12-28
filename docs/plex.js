@@ -23,7 +23,7 @@
     const h = {
       Accept: "application/json",
       "X-Plex-Product": "Plexster",
-      "X-Plex-Version": "1.2",
+      "X-Plex-Version": window.PLEXSTER_VERSION || "1.3.1",
       "X-Plex-Client-Identifier": getClientId(),
       "X-Plex-Platform": "Web",
       "X-Plex-Device-Name": "Plexster Browser",

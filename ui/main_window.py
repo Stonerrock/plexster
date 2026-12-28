@@ -11,6 +11,7 @@ from core.config import AppConfig, load_config, save_config
 from core.i18n import set_language, t
 from core.models import LOCAL_PC_DEVICE, MusicLibrary, PlayerDevice
 from core.quiz_engine import QuizCallbacks, QuizEngine
+from core.version import APP_VERSION
 from providers.local_provider import LocalFolderProvider
 from providers.plex_provider import PlexProvider
 from ui.game_page import GamePage
@@ -688,6 +689,7 @@ def main():
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
     app.setApplicationName("Plexster")
+    app.setApplicationVersion(APP_VERSION)
     app.setStyleSheet(APP_STYLESHEET)
 
     window = PlexsterApp()

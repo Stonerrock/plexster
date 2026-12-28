@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 from core.i18n import t
+from core.version import APP_VERSION
 from ui.theme import AccentCheckBox, ChevronComboBox, set_widget_property
 
 
@@ -49,11 +50,19 @@ class SettingsPage(QWidget):
 
         title_col = QVBoxLayout()
         title_col.setSpacing(2)
+        title_row = QHBoxLayout()
+        title_row.setContentsMargins(0, 0, 0, 0)
+        title_row.setSpacing(8)
         title_label = QLabel("PLEXSTER")
         title_label.setObjectName("appTitle")
+        self.version_label = QLabel(f"v{APP_VERSION}")
+        self.version_label.setObjectName("versionBadge")
+        title_row.addWidget(title_label)
+        title_row.addWidget(self.version_label, alignment=Qt.AlignVCenter)
+        title_row.addStretch(1)
         self.subtitle_label = QLabel()
         self.subtitle_label.setObjectName("appSubtitle")
-        title_col.addWidget(title_label)
+        title_col.addLayout(title_row)
         title_col.addWidget(self.subtitle_label)
 
         self.status_pill = QLabel()

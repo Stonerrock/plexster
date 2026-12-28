@@ -72,6 +72,17 @@ QLabel#appSubtitle {
     font-weight: 500;
 }
 
+QLabel#versionBadge {
+    background-color: #1F242E;
+    border: 1px solid #2D3340;
+    border-radius: 6px;
+    padding: 2px 7px;
+    color: #9CA3AF;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+}
+
 QLabel#sectionTitle {
     color: #E5E7EB;
     font-size: 12px;

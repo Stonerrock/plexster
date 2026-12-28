@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 
 from core.i18n import get_language, set_language, t
 from core.models import PlexServerInfo
+from core.version import APP_VERSION
 from providers.plex_provider import PlexProvider
 from ui.theme import AccentCheckBox, ChevronComboBox, create_app_icon, set_widget_property
 
@@ -83,10 +84,18 @@ class PlexSettingsDialog(QDialog):
         outer_layout.setContentsMargins(20, 18, 20, 18)
         outer_layout.setSpacing(12)
 
+        header_row = QHBoxLayout()
+        header_row.setContentsMargins(0, 0, 0, 0)
+        header_row.setSpacing(8)
         self.header_label = QLabel()
         self.header_label.setObjectName("appTitle")
         self.header_label.setStyleSheet("font-size: 20px; letter-spacing: 2px;")
-        outer_layout.addWidget(self.header_label)
+        self.version_label = QLabel(f"v{APP_VERSION}")
+        self.version_label.setObjectName("versionBadge")
+        header_row.addWidget(self.header_label)
+        header_row.addWidget(self.version_label, alignment=Qt.AlignVCenter)
+        header_row.addStretch(1)
+        outer_layout.addLayout(header_row)
 
         self.subtitle_label = QLabel()
         self.subtitle_label.setObjectName("appSubtitle")

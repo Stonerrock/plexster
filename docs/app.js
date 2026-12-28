@@ -2,6 +2,8 @@
 (() => {
   "use strict";
 
+  const APP_VERSION = "1.3.1";
+  window.PLEXSTER_VERSION = APP_VERSION;
   const CONFIG_KEY = "plexster_pages_config";
   const BUFFER_SIZE = 3;
   const $ = (id) => document.getElementById(id);
@@ -145,6 +147,7 @@
 
   function renderStartView() {
     const isLocal = config.sourceMode !== "plex" || !config.plexEnabled;
+    $("appVersionBadge").textContent = `v${APP_VERSION}`;
     $("appSubtitle").textContent = config.plexEnabled ? t("app.subtitle") : t("app.subtitle_local");
     $("privacyBadge").textContent = `🔒 ${t("app.privacy_badge")}`;
     $("openSettingsBtn").textContent = t("settings.open_btn");
@@ -647,6 +650,7 @@
 
   function renderModalTexts() {
     $("dialogHeader").textContent = t("dialog.header");
+    $("dialogVersionBadge").textContent = `v${APP_VERSION}`;
     $("dialogSubtitle").textContent = t("dialog.subtitle");
     $("dialogLangSection").textContent = t("dialog.section.language");
     $("dialogLangLabel").textContent = t("dialog.language_label");

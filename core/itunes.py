@@ -10,6 +10,7 @@ import requests
 
 from core.i18n import t
 from core.models import is_placeholder_artist
+from core.version import APP_VERSION
 
 _YEAR_RE = re.compile(r"\b(19\d{2}|20\d{2})\b")
 
@@ -151,7 +152,7 @@ def _is_compilation_album(name: str) -> bool:
 class ITunesClient:
     """Optionale Abfrage des frühesten Erscheinungsjahres über die Apple iTunes Search API."""
 
-    USER_AGENT = "Plexster/1.3 ( https://github.com/Stonerrock/plexster )"
+    USER_AGENT = f"Plexster/{APP_VERSION} ( https://github.com/Stonerrock/plexster )"
     ENDPOINT = "https://itunes.apple.com/search"
     MIN_INTERVAL_SECONDS = 3.1  # mind. 3,1 Sek. End-zu-Start-Abstand
     MAX_REQUESTS_PER_WINDOW = 20  # hartes Limit: max. 20 Anfragen / 60 Sekunden

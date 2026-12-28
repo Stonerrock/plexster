@@ -8,6 +8,7 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from core.i18n import SUPPORTED_LANGUAGES, _CATALOGS
+from core.version import APP_VERSION
 from web.service import PlexsterWebService
 
 
@@ -41,7 +42,7 @@ def serve_icon() -> FileResponse:
 
 @app.get("/api/health")
 def api_health() -> Dict[str, str]:
-    return {"status": "ok"}
+    return {"status": "ok", "version": APP_VERSION}
 
 
 @app.get("/api/state")

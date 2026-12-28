@@ -85,6 +85,7 @@
   function renderStaticTexts() {
     const cfg = state.config;
     document.title = tr("app.window_title");
+    $("appVersionBadge").textContent = state.version ? `v${state.version}` : "";
     $("appSubtitle").textContent = cfg.plex_enabled ? tr("app.subtitle") : tr("app.subtitle_local");
     $("openSettingsBtn").textContent = tr("settings.open_btn");
     $("sectionSourceTitle").textContent = tr("settings.section.source");
@@ -404,6 +405,7 @@
 
   function renderSettingsModalTexts() {
     $("dialogHeader").textContent = tr("dialog.header");
+    $("dialogVersionBadge").textContent = state && state.version ? `v${state.version}` : "";
     $("dialogSubtitle").textContent = tr("dialog.subtitle");
     $("dialogLangSection").textContent = tr("dialog.section.language");
     $("dialogLangLabel").textContent = tr("dialog.language_label");
